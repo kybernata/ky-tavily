@@ -58,7 +58,8 @@
 
           meta = {
             description = "Tavily search CLI, stdio MCP and Ky/Pi research projections";
-            # Product licensing/private distribution remains a pre-shipping decision.
+            license = pkgs.lib.licenses.mit;
+            # Private distribution remains a separate pre-shipping decision.
             mainProgram = "ky-tavily";
           };
         };

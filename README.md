@@ -75,4 +75,8 @@ python3 scripts/ky-acceptance.py --ky /stable/path/to/kyl \
 
 Its inference peer is deterministic local code, **not a live model**. It proves wiring/persistence, not model adherence or autonomous source evaluation. Native keyed auth, Pi-account execution and macOS runtime are separate coverage unless recorded in evidence.
 
-Generated CI/release scaffolding, installer fixtures and tag-derived version/changelog machinery are retained. CI never publishes. **No release, package publication, daily install, remote history rewrite or default-branch cutover is authorized or performed.** Product licensing and private distribution need an owner decision before shipping; `LICENSE.toolsmith` preserves the upstream MIT notice for copied chassis code, not a blanket product-license choice. Public curl/release/stable URLs are not advertised as tested private distribution. Do not run `contrib/release` or `contrib/promote-stable` as part of local verification.
+Generated CI/release scaffolding, installer fixtures and tag-derived version/changelog machinery are retained. CI never publishes. **No release, package publication, daily install, remote history rewrite or default-branch cutover is authorized or performed.** Private distribution still needs an owner decision before shipping. Public curl/release/stable URLs are not advertised as tested private distribution. Do not run `contrib/release` or `contrib/promote-stable` as part of local verification.
+
+## License
+
+Ky-Tavily is licensed under the [MIT License](LICENSE), explicitly selected by Beau. The repository remains private; selecting MIT does not authorize a release or visibility change. Copied Toolsmith code retains its upstream MIT notice in [LICENSE.toolsmith](LICENSE.toolsmith); vendored dependencies retain their own notices. See [NOTICE](NOTICE) for attribution.

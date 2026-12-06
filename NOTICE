@@ -4,5 +4,6 @@ procrastivity/toolsmith commit 26574ed4e3ebc80de2fcaaa53873ce3bf760bc95.
 Those upstream portions remain covered by the MIT notice in LICENSE.toolsmith.
 Vendored dependencies retain their own notices under vendor/.
 
-This does not select a license for the original Ky-Tavily application or
-authorize public/private release distribution. Those are pre-shipping decisions.
+The Ky-Tavily application is licensed under the MIT license in LICENSE,
+as explicitly selected by Beau. This does not authorize a release or change
+repository visibility; private distribution remains a pre-shipping decision.
