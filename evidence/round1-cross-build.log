@@ -1,0 +1,4 @@
+warning: Git tree '/home/user/workspace/repo/.amp/in/orb-backup/ky-tavily-bds296' is dirty
+ky-tavily dev shell — run 'make check' to lint+test, 'make hooks' to install pre-commit.
+CGO_ENABLED=0 GOOS=darwin GOARCH=arm64 go build -ldflags "-X main.version=d6aeec1-dirty -X main.commit=d6aeec1 -X main.date=2026-12-06T06:56:39Z" -o dist/ky-tavily-darwin-arm64 ./cmd/ky-tavily
+CGO_ENABLED=0 GOOS=linux  GOARCH=amd64 go build -ldflags "-X main.version=d6aeec1-dirty -X main.commit=d6aeec1 -X main.date=2026-12-06T06:56:39Z" -o dist/ky-tavily-linux-amd64  ./cmd/ky-tavily

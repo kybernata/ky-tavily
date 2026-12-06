@@ -1,0 +1,1 @@
+Use the configured tavily MCP search tool (its Ky name is namespaced), not Ky's built-in filesystem search. This is the search route for this skill. Do not configure an additional official Tavily MCP server or treat CLI-through-bash as proof of this MCP route. The host owns permission, process lifetime, conversation history and continuation.

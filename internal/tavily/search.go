@@ -14,8 +14,10 @@ import (
 	"time"
 )
 
+// Endpoint is the one production HTTP service; tests supply Client.URL.
 const Endpoint = "https://api.tavily.com/search"
 
+// Query is shared by the CLI and SDK-generated MCP input schema (port spec §1).
 type Query struct {
 	Query       string `json:"query" jsonschema:"Public-information search query. Do not include secrets or private conversation content."`
 	MaxResults  *int   `json:"max_results,omitempty" jsonschema:"Maximum sources, 0 through 20. Default 5; this is a vendor response-size parameter, not a usage budget."`
@@ -24,6 +26,7 @@ type Query struct {
 	TimeRange   string `json:"time_range,omitempty" jsonschema:"Optional publication window: day, week, month, or year. Undated results can remain."`
 }
 
+// Validate enforces the vendor's query/response-size ranges, not usage quotas.
 func (q Query) Validate() error {
 	if strings.TrimSpace(q.Query) == "" {
 		return errors.New("query must not be empty")
@@ -53,6 +56,7 @@ func (q Query) Validate() error {
 	return nil
 }
 
+// Source retains vendor evidence; excerpts and dates are not page verification.
 type Source struct {
 	Title         string   `json:"title"`
 	URL           string   `json:"url"`
@@ -61,6 +65,7 @@ type Source struct {
 	PublishedDate *string  `json:"published_date,omitempty"`
 }
 
+// Result preserves partial sources and exact arbitrary JSON metadata.
 type Result struct {
 	Query           string            `json:"query"`
 	Sources         []Source          `json:"sources"`
@@ -73,6 +78,7 @@ type Result struct {
 	UnparsedSources []json.RawMessage `json:"unparsed_sources,omitempty"`
 }
 
+// Client uses explicit access mode and performs no fallback or automatic replay.
 type Client struct {
 	AccessMode string
 	APIKey     string
@@ -81,6 +87,7 @@ type Client struct {
 	URL  string
 }
 
+// Validate fails locally when keyed access has no credential.
 func (c Client) Validate() error {
 	if c.AccessMode != "keyed" && c.AccessMode != "keyless" {
 		return errors.New("access mode must be keyed or keyless")
@@ -91,6 +98,7 @@ func (c Client) Validate() error {
 	return nil
 }
 
+// Search sends one HTTP request and maps decoded/redacted source evidence.
 func (c Client) Search(ctx context.Context, q Query) (*Result, error) {
 	if err := q.Validate(); err != nil {
 		return nil, err
@@ -143,11 +151,11 @@ func (c Client) Search(ctx context.Context, q Query) (*Result, error) {
 	resp, err := h.Do(req)
 	if err != nil {
 		if ctx.Err() != nil {
-			return nil, fmt.Errorf("Tavily request canceled: %w; delivery may have occurred; not retried", ctx.Err())
+			return nil, fmt.Errorf("tavily request canceled: %w; delivery may have occurred; not retried", ctx.Err())
 		}
-		return nil, errors.New("Tavily transport failure; delivery may have occurred; not retried")
+		return nil, errors.New("tavily transport failure; delivery may have occurred; not retried")
 	}
-	defer resp.Body.Close()
+	defer func() { _ = resp.Body.Close() }() // Read/parse failures carry the delivery verdict; Close cannot undo it.
 	if resp.StatusCode != http.StatusOK {
 		// Vendor error bodies can echo credentials or input. Return stable status instead.
 		kind := "service error"
@@ -165,7 +173,7 @@ func (c Client) Search(ctx context.Context, q Query) (*Result, error) {
 		if c.APIKey != "" && strings.Contains(retryAfter, c.APIKey) {
 			retryAfter = ""
 		}
-		return nil, fmt.Errorf("Tavily %s (HTTP %d); not retried; Retry-After=%q", kind, resp.StatusCode, safeHeader(retryAfter))
+		return nil, fmt.Errorf("tavily %s (HTTP %d); not retried; Retry-After=%q", kind, resp.StatusCode, safeHeader(retryAfter))
 	}
 	b, err := io.ReadAll(resp.Body)
 	if err != nil {

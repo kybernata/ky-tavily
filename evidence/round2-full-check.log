@@ -1,0 +1,65 @@
+warning: Git tree '/home/user/workspace/repo/.amp/in/orb-backup/ky-tavily-bds296' is dirty
+ky-tavily dev shell — run 'make check' to lint+test, 'make hooks' to install pre-commit.
+shellcheck .envrc contrib/check-commit-msg contrib/check-gofumpt contrib/release scripts/install.sh
+golangci-lint run
+0 issues.
+go test ./...
+?   	github.com/kybernata/ky-tavily/assets	[no test files]
+?   	github.com/kybernata/ky-tavily/cmd/ky-tavily	[no test files]
+ok  	github.com/kybernata/ky-tavily/internal/asset	0.052s
+?   	github.com/kybernata/ky-tavily/internal/buildinfo	[no test files]
+?   	github.com/kybernata/ky-tavily/internal/checks	[no test files]
+ok  	github.com/kybernata/ky-tavily/internal/cli	2.934s
+?   	github.com/kybernata/ky-tavily/internal/cliflags	[no test files]
+?   	github.com/kybernata/ky-tavily/internal/config	[no test files]
+?   	github.com/kybernata/ky-tavily/internal/exitcode	[no test files]
+ok  	github.com/kybernata/ky-tavily/internal/harness	0.008s
+?   	github.com/kybernata/ky-tavily/internal/harness/ky	[no test files]
+?   	github.com/kybernata/ky-tavily/internal/harness/pi	[no test files]
+ok  	github.com/kybernata/ky-tavily/internal/harness/registry	(cached)
+?   	github.com/kybernata/ky-tavily/internal/harness/research	[no test files]
+?   	github.com/kybernata/ky-tavily/internal/iostreams	[no test files]
+?   	github.com/kybernata/ky-tavily/internal/kytavilyerr	[no test files]
+ok  	github.com/kybernata/ky-tavily/internal/manifest	0.004s
+ok  	github.com/kybernata/ky-tavily/internal/server	(cached)
+?   	github.com/kybernata/ky-tavily/internal/surface	[no test files]
+ok  	github.com/kybernata/ky-tavily/internal/tavily	(cached)
+?   	github.com/kybernata/ky-tavily/internal/verbs/doctor	[no test files]
+?   	github.com/kybernata/ky-tavily/internal/verbs/install	[no test files]
+?   	github.com/kybernata/ky-tavily/internal/verbs/manifest	[no test files]
+?   	github.com/kybernata/ky-tavily/internal/verbs/mcp	[no test files]
+?   	github.com/kybernata/ky-tavily/internal/verbs/search	[no test files]
+?   	github.com/kybernata/ky-tavily/internal/verbs/uninstall	[no test files]
+?   	github.com/kybernata/ky-tavily/internal/verbs/version	[no test files]
+ok  	github.com/kybernata/ky-tavily/scripts	0.156s
+go test -race ./...
+?   	github.com/kybernata/ky-tavily/assets	[no test files]
+?   	github.com/kybernata/ky-tavily/cmd/ky-tavily	[no test files]
+ok  	github.com/kybernata/ky-tavily/internal/asset	3.143s
+?   	github.com/kybernata/ky-tavily/internal/buildinfo	[no test files]
+?   	github.com/kybernata/ky-tavily/internal/checks	[no test files]
+ok  	github.com/kybernata/ky-tavily/internal/cli	3.998s
+?   	github.com/kybernata/ky-tavily/internal/cliflags	[no test files]
+?   	github.com/kybernata/ky-tavily/internal/config	[no test files]
+?   	github.com/kybernata/ky-tavily/internal/exitcode	[no test files]
+ok  	github.com/kybernata/ky-tavily/internal/harness	1.018s
+?   	github.com/kybernata/ky-tavily/internal/harness/ky	[no test files]
+?   	github.com/kybernata/ky-tavily/internal/harness/pi	[no test files]
+ok  	github.com/kybernata/ky-tavily/internal/harness/registry	(cached)
+?   	github.com/kybernata/ky-tavily/internal/harness/research	[no test files]
+?   	github.com/kybernata/ky-tavily/internal/iostreams	[no test files]
+?   	github.com/kybernata/ky-tavily/internal/kytavilyerr	[no test files]
+ok  	github.com/kybernata/ky-tavily/internal/manifest	1.016s
+ok  	github.com/kybernata/ky-tavily/internal/server	(cached)
+?   	github.com/kybernata/ky-tavily/internal/surface	[no test files]
+ok  	github.com/kybernata/ky-tavily/internal/tavily	(cached)
+?   	github.com/kybernata/ky-tavily/internal/verbs/doctor	[no test files]
+?   	github.com/kybernata/ky-tavily/internal/verbs/install	[no test files]
+?   	github.com/kybernata/ky-tavily/internal/verbs/manifest	[no test files]
+?   	github.com/kybernata/ky-tavily/internal/verbs/mcp	[no test files]
+?   	github.com/kybernata/ky-tavily/internal/verbs/search	[no test files]
+?   	github.com/kybernata/ky-tavily/internal/verbs/uninstall	[no test files]
+?   	github.com/kybernata/ky-tavily/internal/verbs/version	[no test files]
+ok  	github.com/kybernata/ky-tavily/scripts	1.152s
+CGO_ENABLED=0 go build -ldflags "-X main.version=d6aeec1-dirty -X main.commit=d6aeec1 -X main.date=2026-12-06T07:06:44Z" -o bin/ky-tavily ./cmd/ky-tavily
+{"findings":[],"audited":["C1.1","C1.2","C1.6","C2.1","C3.1","C3.10","C3.4","C3.6","C6.2","C6.3","C6.5","C6.6","C6.7","C7.5"]}

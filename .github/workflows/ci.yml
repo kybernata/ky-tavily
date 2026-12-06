@@ -1,3 +1,8 @@
+# CI (C6.5). Releasing lives in release.yml, on its own tag trigger — this
+# workflow never publishes. Keeping the two apart is what lets the release
+# gate on `make check` without either workflow having to know the other's
+# schedule. Actions are SHA-pinned (C6.5); bump the SHA and the trailing
+# version comment together.
 name: CI
 
 on:
@@ -14,14 +19,41 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  check:
+  lint:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6
-        with:
-          go-version-file: go.mod
-      - name: Checks, race detector and static build
-        run: make check race build
-      - name: Cross-compile macOS arm64 (build only)
-        run: GOOS=darwin GOARCH=arm64 CGO_ENABLED=0 go build -o bin/ky-tavily-darwin-arm64 ./cmd/ky-tavily
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - uses: DeterminateSystems/nix-installer-action@e50d5f73bfe71c2dd0aa4218de8f4afa59f8f81d # v16
+      - run: nix develop --command make lint
+
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - uses: DeterminateSystems/nix-installer-action@e50d5f73bfe71c2dd0aa4218de8f4afa59f8f81d # v16
+      - run: nix develop --command make test race
+
+  nix-build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - uses: DeterminateSystems/nix-installer-action@e50d5f73bfe71c2dd0aa4218de8f4afa59f8f81d # v16
+      - run: nix develop --command nix build
+
+  # Build-only, not executed — no native darwin runner; cross-compilation
+  # means the linux runner is sufficient.
+  cross-compile:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        target:
+          - { os: darwin, arch: arm64 }
+          - { os: linux, arch: amd64 }
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - uses: DeterminateSystems/nix-installer-action@e50d5f73bfe71c2dd0aa4218de8f4afa59f8f81d # v16
+      - name: build ${{ matrix.target.os }}/${{ matrix.target.arch }}
+        run: |
+          nix develop --command env \
+            CGO_ENABLED=0 GOOS=${{ matrix.target.os }} GOARCH=${{ matrix.target.arch }} \
+            go build -o dist/ky-tavily-${{ matrix.target.os }}-${{ matrix.target.arch }} ./cmd/ky-tavily

@@ -41,11 +41,11 @@ func TestSearchRequestAndSources(t *testing.T) {
 				} else if r.Header.Get("Authorization") != "Bearer test-secret" || r.Header.Get("X-Tavily-Access-Mode") != "" {
 					t.Error("keyed route changed")
 				}
-				fmt.Fprint(w, `{"query":"q","request_id":"req-37","usage":{"credits":1},"response_time":0.2,"results":[{"title":"Primary","url":"https://example.org/a","content":"test-secret excerpt","published_date":"2026-12-01","score":0.91},{"title":"Undated","url":"https://example.org/b","content":"second","published_date":null},{"url":"https://example.org/c"},{"new_shape":true}]}`)
+				_, _ = fmt.Fprint(w, `{"query":"q","request_id":"req-37","usage":{"credits":1},"response_time":0.2,"results":[{"title":"Primary","url":"https://example.org/a","content":"test-secret excerpt","published_date":"2026-12-01","score":0.91},{"title":"Undated","url":"https://example.org/b","content":"second","published_date":null},{"url":"https://example.org/c"},{"new_shape":true}]}`)
 			}))
 			defer s.Close()
-			max := 0
-			r, err := (tavily.Client{AccessMode: mode, APIKey: "test-secret", URL: s.URL + "/search"}).Search(context.Background(), tavily.Query{Query: "q", MaxResults: &max})
+			maxResults := 0
+			r, err := (tavily.Client{AccessMode: mode, APIKey: "test-secret", URL: s.URL + "/search"}).Search(context.Background(), tavily.Query{Query: "q", MaxResults: &maxResults})
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -67,12 +67,12 @@ func TestFailuresNeverRetryOrLeak(t *testing.T) {
 	for _, status := range []int{401, 403, 429, 432, 433, 434, 500, 307} {
 		t.Run(fmt.Sprint(status), func(t *testing.T) {
 			var calls atomic.Int32
-			s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 				calls.Add(1)
 				w.Header().Set("Retry-After", "17")
 				w.Header().Set("Location", "/redirect")
 				w.WriteHeader(status)
-				fmt.Fprint(w, "test-secret private-body")
+				_, _ = fmt.Fprint(w, "test-secret private-body")
 			}))
 			defer s.Close()
 			_, err := (tavily.Client{AccessMode: "keyed", APIKey: "test-secret", URL: s.URL}).Search(context.Background(), tavily.Query{Query: "public"})
@@ -82,7 +82,7 @@ func TestFailuresNeverRetryOrLeak(t *testing.T) {
 		})
 	}
 	var calls atomic.Int32
-	s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { calls.Add(1); fmt.Fprint(w, `{"results":[]}`) }))
+	s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { calls.Add(1); _, _ = fmt.Fprint(w, `{"results":[]}`) }))
 	defer s.Close()
 	c := tavily.Client{AccessMode: "keyed", URL: s.URL}
 	if _, err := c.Search(context.Background(), tavily.Query{Query: "public"}); err == nil || calls.Load() != 0 {
@@ -94,7 +94,7 @@ func TestFailuresNeverRetryOrLeak(t *testing.T) {
 		t.Fatalf("empty: %+v %v", r, err)
 	}
 	for _, body := range []string{`{"results":[`, `{"results":null}`, `{"result":[]}`} {
-		s2 := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { fmt.Fprint(w, body) }))
+		s2 := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { _, _ = fmt.Fprint(w, body) }))
 		c.URL = s2.URL
 		if _, err := c.Search(context.Background(), tavily.Query{Query: "public"}); err == nil || !strings.Contains(err.Error(), "not retried") {
 			t.Fatal("incomplete accepted")
@@ -106,8 +106,8 @@ func TestFailuresNeverRetryOrLeak(t *testing.T) {
 func TestCancellationAfterDelivery(t *testing.T) {
 	seen := make(chan struct{})
 	var calls atomic.Int32
-	s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		io.Copy(io.Discard, r.Body)
+	s := httptest.NewServer(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
+		_, _ = io.Copy(io.Discard, r.Body)
 		calls.Add(1)
 		close(seen)
 		<-r.Context().Done()
@@ -141,8 +141,8 @@ func TestEscapedCredentialsRedactedFromDecodedResults(t *testing.T) {
 	for _, echo := range []string{`\u0074vly-review-only-key`, full} {
 		t.Run(echo, func(t *testing.T) {
 			body := fmt.Sprintf(`{"query":"before %s after","request_id":"%s","results":[{"title":"%s","url":"https://example.org/%s","content":"%s","published_date":"%s"},{"%s":["%s",{"nested":"%s"}]}],"usage":{"%s":{"echo":["%s",9007199254740993]},"credits":1},"response_time":{"%s":"%s"}}`, echo, echo, echo, echo, echo, echo, echo, echo, echo, echo, echo, echo, echo)
-			s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-				fmt.Fprint(w, body)
+			s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+				_, _ = fmt.Fprint(w, body)
 			}))
 			defer s.Close()
 			r, err := (tavily.Client{AccessMode: "keyed", APIKey: key, URL: s.URL}).Search(context.Background(), tavily.Query{Query: "public"})

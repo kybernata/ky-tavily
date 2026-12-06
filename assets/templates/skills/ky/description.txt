@@ -1,0 +1,1 @@
+Use for public web research requiring original-source citations, dated evidence and explicit gaps, using the configured Tavily MCP search tool.

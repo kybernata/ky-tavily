@@ -1,2 +1,19 @@
+# Private, uncommitted project instructions
+/CLAUDE.local.md
+
+# Build artifacts
 /bin/
-__pycache__/
+/dist/
+
+# Nix
+/result
+/result-*
+.direnv/
+
+.DS_Store
+
+# vendor/ is committed whole (flake vendorHash = null). The re-include
+# shields it from user-global ignore patterns — a global `*.com` rule
+# (Windows executables) would otherwise silently drop vendor/github.com
+# from commits.
+!vendor/**

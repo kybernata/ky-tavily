@@ -1,0 +1,259 @@
+warning: Git tree '/home/user/workspace/repo/.amp/in/orb-backup/ky-tavily-bds296' is dirty
+ky-tavily dev shell — run 'make check' to lint+test, 'make hooks' to install pre-commit.
+=== RUN   TestUsageErrorOutputSelection
+=== RUN   TestUsageErrorOutputSelection/unknown/json-before
+=== RUN   TestUsageErrorOutputSelection/unknown/json-after
+=== RUN   TestUsageErrorOutputSelection/typed/json-before
+=== RUN   TestUsageErrorOutputSelection/typed/json-after
+=== RUN   TestUsageErrorOutputSelection/unknown/false-after
+=== RUN   TestUsageErrorOutputSelection/typed/false-after
+=== RUN   TestUsageErrorOutputSelection/unknown/true-after-false
+=== RUN   TestUsageErrorOutputSelection/typed/false-before
+=== RUN   TestUsageErrorOutputSelection/unknown/terminated
+=== RUN   TestUsageErrorOutputSelection/typed/terminated
+=== RUN   TestUsageErrorOutputSelection/unknown/terminated-false
+=== RUN   TestUsageErrorOutputSelection/unknown/query-value
+=== RUN   TestUsageErrorOutputSelection/typed/query-value
+=== RUN   TestUsageErrorOutputSelection/typed/typed-value
+=== RUN   TestUsageErrorOutputSelection/unknown/attached-value
+=== RUN   TestUsageErrorOutputSelection/unknown/value-is-false
+=== RUN   TestUsageErrorOutputSelection/opaque/query-value
+=== RUN   TestUsageErrorOutputSelection/command/query-value
+=== RUN   TestUsageErrorOutputSelection/mcp/selector-is-value
+=== RUN   TestUsageErrorOutputSelection/install/selector-is-value
+--- PASS: TestUsageErrorOutputSelection (0.09s)
+    --- PASS: TestUsageErrorOutputSelection/unknown/json-before (0.00s)
+    --- PASS: TestUsageErrorOutputSelection/unknown/json-after (0.00s)
+    --- PASS: TestUsageErrorOutputSelection/typed/json-before (0.00s)
+    --- PASS: TestUsageErrorOutputSelection/typed/json-after (0.00s)
+    --- PASS: TestUsageErrorOutputSelection/unknown/false-after (0.00s)
+    --- PASS: TestUsageErrorOutputSelection/typed/false-after (0.00s)
+    --- PASS: TestUsageErrorOutputSelection/unknown/true-after-false (0.00s)
+    --- PASS: TestUsageErrorOutputSelection/typed/false-before (0.00s)
+    --- PASS: TestUsageErrorOutputSelection/unknown/terminated (0.00s)
+    --- PASS: TestUsageErrorOutputSelection/typed/terminated (0.00s)
+    --- PASS: TestUsageErrorOutputSelection/unknown/terminated-false (0.00s)
+    --- PASS: TestUsageErrorOutputSelection/unknown/query-value (0.00s)
+    --- PASS: TestUsageErrorOutputSelection/typed/query-value (0.00s)
+    --- PASS: TestUsageErrorOutputSelection/typed/typed-value (0.01s)
+    --- PASS: TestUsageErrorOutputSelection/unknown/attached-value (0.00s)
+    --- PASS: TestUsageErrorOutputSelection/unknown/value-is-false (0.00s)
+    --- PASS: TestUsageErrorOutputSelection/opaque/query-value (0.00s)
+    --- PASS: TestUsageErrorOutputSelection/command/query-value (0.00s)
+    --- PASS: TestUsageErrorOutputSelection/mcp/selector-is-value (0.00s)
+    --- PASS: TestUsageErrorOutputSelection/install/selector-is-value (0.00s)
+=== RUN   TestMalformedUsageErrorOutputSelection
+=== RUN   TestMalformedUsageErrorOutputSelection/---bogus/json-after
+    e2e_test.go:267: json=true: {stdout: stderr:ky-tavily: search: bad flag syntax: ---bogus
+         exit:2}
+=== RUN   TestMalformedUsageErrorOutputSelection/---bogus/json-before
+=== RUN   TestMalformedUsageErrorOutputSelection/---bogus/false-after
+    e2e_test.go:267: json=false: {stdout: stderr:{"error":{"code":"validation.usage","message":"bad flag syntax: ---bogus"}}
+         exit:2}
+=== RUN   TestMalformedUsageErrorOutputSelection/---bogus/true-after-false
+    e2e_test.go:267: json=true: {stdout: stderr:ky-tavily: search: bad flag syntax: ---bogus
+         exit:2}
+=== RUN   TestMalformedUsageErrorOutputSelection/---bogus/terminated
+=== RUN   TestMalformedUsageErrorOutputSelection/---bogus/terminated-false
+=== RUN   TestMalformedUsageErrorOutputSelection/---bogus/query-value
+=== RUN   TestMalformedUsageErrorOutputSelection/---bogus/query-value-false
+=== RUN   TestMalformedUsageErrorOutputSelection/---bogus/attached-query-value
+=== RUN   TestMalformedUsageErrorOutputSelection/---bogus/typed-value
+=== RUN   TestMalformedUsageErrorOutputSelection/---bogus/selector-is-value
+=== RUN   TestMalformedUsageErrorOutputSelection/---bogus/false-is-value
+=== RUN   TestMalformedUsageErrorOutputSelection/----json/json-after
+    e2e_test.go:267: json=true: {stdout: stderr:ky-tavily: search: bad flag syntax: ----json
+         exit:2}
+=== RUN   TestMalformedUsageErrorOutputSelection/----json/json-before
+=== RUN   TestMalformedUsageErrorOutputSelection/----json/false-after
+    e2e_test.go:267: json=false: {stdout: stderr:{"error":{"code":"validation.usage","message":"bad flag syntax: ----json"}}
+         exit:2}
+=== RUN   TestMalformedUsageErrorOutputSelection/----json/true-after-false
+    e2e_test.go:267: json=true: {stdout: stderr:ky-tavily: search: bad flag syntax: ----json
+         exit:2}
+=== RUN   TestMalformedUsageErrorOutputSelection/----json/terminated
+=== RUN   TestMalformedUsageErrorOutputSelection/----json/terminated-false
+=== RUN   TestMalformedUsageErrorOutputSelection/----json/query-value
+=== RUN   TestMalformedUsageErrorOutputSelection/----json/query-value-false
+=== RUN   TestMalformedUsageErrorOutputSelection/----json/attached-query-value
+=== RUN   TestMalformedUsageErrorOutputSelection/----json/typed-value
+=== RUN   TestMalformedUsageErrorOutputSelection/----json/selector-is-value
+=== RUN   TestMalformedUsageErrorOutputSelection/----json/false-is-value
+=== RUN   TestMalformedUsageErrorOutputSelection/---/json-after
+    e2e_test.go:267: json=true: {stdout: stderr:ky-tavily: search: bad flag syntax: ---
+         exit:2}
+=== RUN   TestMalformedUsageErrorOutputSelection/---/json-before
+=== RUN   TestMalformedUsageErrorOutputSelection/---/false-after
+    e2e_test.go:267: json=false: {stdout: stderr:{"error":{"code":"validation.usage","message":"bad flag syntax: ---"}}
+         exit:2}
+=== RUN   TestMalformedUsageErrorOutputSelection/---/true-after-false
+    e2e_test.go:267: json=true: {stdout: stderr:ky-tavily: search: bad flag syntax: ---
+         exit:2}
+=== RUN   TestMalformedUsageErrorOutputSelection/---/terminated
+=== RUN   TestMalformedUsageErrorOutputSelection/---/terminated-false
+=== RUN   TestMalformedUsageErrorOutputSelection/---/query-value
+=== RUN   TestMalformedUsageErrorOutputSelection/---/query-value-false
+=== RUN   TestMalformedUsageErrorOutputSelection/---/attached-query-value
+=== RUN   TestMalformedUsageErrorOutputSelection/---/typed-value
+=== RUN   TestMalformedUsageErrorOutputSelection/---/selector-is-value
+=== RUN   TestMalformedUsageErrorOutputSelection/---/false-is-value
+=== RUN   TestMalformedUsageErrorOutputSelection/---json=false/json-after
+    e2e_test.go:267: json=true: {stdout: stderr:ky-tavily: search: bad flag syntax: ---json=false
+         exit:2}
+=== RUN   TestMalformedUsageErrorOutputSelection/---json=false/json-before
+=== RUN   TestMalformedUsageErrorOutputSelection/---json=false/false-after
+    e2e_test.go:267: json=false: {stdout: stderr:{"error":{"code":"validation.usage","message":"bad flag syntax: ---json=false"}}
+         exit:2}
+=== RUN   TestMalformedUsageErrorOutputSelection/---json=false/true-after-false
+    e2e_test.go:267: json=true: {stdout: stderr:ky-tavily: search: bad flag syntax: ---json=false
+         exit:2}
+=== RUN   TestMalformedUsageErrorOutputSelection/---json=false/terminated
+=== RUN   TestMalformedUsageErrorOutputSelection/---json=false/terminated-false
+=== RUN   TestMalformedUsageErrorOutputSelection/---json=false/query-value
+=== RUN   TestMalformedUsageErrorOutputSelection/---json=false/query-value-false
+=== RUN   TestMalformedUsageErrorOutputSelection/---json=false/attached-query-value
+=== RUN   TestMalformedUsageErrorOutputSelection/---json=false/typed-value
+=== RUN   TestMalformedUsageErrorOutputSelection/---json=false/selector-is-value
+=== RUN   TestMalformedUsageErrorOutputSelection/---json=false/false-is-value
+=== RUN   TestMalformedUsageErrorOutputSelection/--=bogus/json-after
+    e2e_test.go:267: json=true: {stdout: stderr:ky-tavily: search: bad flag syntax: --=bogus
+         exit:2}
+=== RUN   TestMalformedUsageErrorOutputSelection/--=bogus/json-before
+=== RUN   TestMalformedUsageErrorOutputSelection/--=bogus/false-after
+    e2e_test.go:267: json=false: {stdout: stderr:{"error":{"code":"validation.usage","message":"bad flag syntax: --=bogus"}}
+         exit:2}
+=== RUN   TestMalformedUsageErrorOutputSelection/--=bogus/true-after-false
+    e2e_test.go:267: json=true: {stdout: stderr:ky-tavily: search: bad flag syntax: --=bogus
+         exit:2}
+=== RUN   TestMalformedUsageErrorOutputSelection/--=bogus/terminated
+=== RUN   TestMalformedUsageErrorOutputSelection/--=bogus/terminated-false
+=== RUN   TestMalformedUsageErrorOutputSelection/--=bogus/query-value
+=== RUN   TestMalformedUsageErrorOutputSelection/--=bogus/query-value-false
+=== RUN   TestMalformedUsageErrorOutputSelection/--=bogus/attached-query-value
+=== RUN   TestMalformedUsageErrorOutputSelection/--=bogus/typed-value
+=== RUN   TestMalformedUsageErrorOutputSelection/--=bogus/selector-is-value
+=== RUN   TestMalformedUsageErrorOutputSelection/--=bogus/false-is-value
+=== RUN   TestMalformedUsageErrorOutputSelection/--=/json-after
+    e2e_test.go:267: json=true: {stdout: stderr:ky-tavily: search: bad flag syntax: --=
+         exit:2}
+=== RUN   TestMalformedUsageErrorOutputSelection/--=/json-before
+=== RUN   TestMalformedUsageErrorOutputSelection/--=/false-after
+    e2e_test.go:267: json=false: {stdout: stderr:{"error":{"code":"validation.usage","message":"bad flag syntax: --="}}
+         exit:2}
+=== RUN   TestMalformedUsageErrorOutputSelection/--=/true-after-false
+    e2e_test.go:267: json=true: {stdout: stderr:ky-tavily: search: bad flag syntax: --=
+         exit:2}
+=== RUN   TestMalformedUsageErrorOutputSelection/--=/terminated
+=== RUN   TestMalformedUsageErrorOutputSelection/--=/terminated-false
+=== RUN   TestMalformedUsageErrorOutputSelection/--=/query-value
+=== RUN   TestMalformedUsageErrorOutputSelection/--=/query-value-false
+=== RUN   TestMalformedUsageErrorOutputSelection/--=/attached-query-value
+=== RUN   TestMalformedUsageErrorOutputSelection/--=/typed-value
+=== RUN   TestMalformedUsageErrorOutputSelection/--=/selector-is-value
+=== RUN   TestMalformedUsageErrorOutputSelection/--=/false-is-value
+=== RUN   TestMalformedUsageErrorOutputSelection/--==false/json-after
+    e2e_test.go:267: json=true: {stdout: stderr:ky-tavily: search: bad flag syntax: --==false
+         exit:2}
+=== RUN   TestMalformedUsageErrorOutputSelection/--==false/json-before
+=== RUN   TestMalformedUsageErrorOutputSelection/--==false/false-after
+    e2e_test.go:267: json=false: {stdout: stderr:{"error":{"code":"validation.usage","message":"bad flag syntax: --==false"}}
+         exit:2}
+=== RUN   TestMalformedUsageErrorOutputSelection/--==false/true-after-false
+    e2e_test.go:267: json=true: {stdout: stderr:ky-tavily: search: bad flag syntax: --==false
+         exit:2}
+=== RUN   TestMalformedUsageErrorOutputSelection/--==false/terminated
+=== RUN   TestMalformedUsageErrorOutputSelection/--==false/terminated-false
+=== RUN   TestMalformedUsageErrorOutputSelection/--==false/query-value
+=== RUN   TestMalformedUsageErrorOutputSelection/--==false/query-value-false
+=== RUN   TestMalformedUsageErrorOutputSelection/--==false/attached-query-value
+=== RUN   TestMalformedUsageErrorOutputSelection/--==false/typed-value
+=== RUN   TestMalformedUsageErrorOutputSelection/--==false/selector-is-value
+=== RUN   TestMalformedUsageErrorOutputSelection/--==false/false-is-value
+--- FAIL: TestMalformedUsageErrorOutputSelection (0.34s)
+    --- FAIL: TestMalformedUsageErrorOutputSelection/---bogus/json-after (0.00s)
+    --- PASS: TestMalformedUsageErrorOutputSelection/---bogus/json-before (0.00s)
+    --- FAIL: TestMalformedUsageErrorOutputSelection/---bogus/false-after (0.00s)
+    --- FAIL: TestMalformedUsageErrorOutputSelection/---bogus/true-after-false (0.00s)
+    --- PASS: TestMalformedUsageErrorOutputSelection/---bogus/terminated (0.00s)
+    --- PASS: TestMalformedUsageErrorOutputSelection/---bogus/terminated-false (0.00s)
+    --- PASS: TestMalformedUsageErrorOutputSelection/---bogus/query-value (0.00s)
+    --- PASS: TestMalformedUsageErrorOutputSelection/---bogus/query-value-false (0.00s)
+    --- PASS: TestMalformedUsageErrorOutputSelection/---bogus/attached-query-value (0.00s)
+    --- PASS: TestMalformedUsageErrorOutputSelection/---bogus/typed-value (0.00s)
+    --- PASS: TestMalformedUsageErrorOutputSelection/---bogus/selector-is-value (0.00s)
+    --- PASS: TestMalformedUsageErrorOutputSelection/---bogus/false-is-value (0.00s)
+    --- FAIL: TestMalformedUsageErrorOutputSelection/----json/json-after (0.00s)
+    --- PASS: TestMalformedUsageErrorOutputSelection/----json/json-before (0.00s)
+    --- FAIL: TestMalformedUsageErrorOutputSelection/----json/false-after (0.00s)
+    --- FAIL: TestMalformedUsageErrorOutputSelection/----json/true-after-false (0.00s)
+    --- PASS: TestMalformedUsageErrorOutputSelection/----json/terminated (0.00s)
+    --- PASS: TestMalformedUsageErrorOutputSelection/----json/terminated-false (0.00s)
+    --- PASS: TestMalformedUsageErrorOutputSelection/----json/query-value (0.00s)
+    --- PASS: TestMalformedUsageErrorOutputSelection/----json/query-value-false (0.00s)
+    --- PASS: TestMalformedUsageErrorOutputSelection/----json/attached-query-value (0.00s)
+    --- PASS: TestMalformedUsageErrorOutputSelection/----json/typed-value (0.00s)
+    --- PASS: TestMalformedUsageErrorOutputSelection/----json/selector-is-value (0.00s)
+    --- PASS: TestMalformedUsageErrorOutputSelection/----json/false-is-value (0.00s)
+    --- FAIL: TestMalformedUsageErrorOutputSelection/---/json-after (0.00s)
+    --- PASS: TestMalformedUsageErrorOutputSelection/---/json-before (0.00s)
+    --- FAIL: TestMalformedUsageErrorOutputSelection/---/false-after (0.00s)
+    --- FAIL: TestMalformedUsageErrorOutputSelection/---/true-after-false (0.00s)
+    --- PASS: TestMalformedUsageErrorOutputSelection/---/terminated (0.00s)
+    --- PASS: TestMalformedUsageErrorOutputSelection/---/terminated-false (0.00s)
+    --- PASS: TestMalformedUsageErrorOutputSelection/---/query-value (0.00s)
+    --- PASS: TestMalformedUsageErrorOutputSelection/---/query-value-false (0.00s)
+    --- PASS: TestMalformedUsageErrorOutputSelection/---/attached-query-value (0.00s)
+    --- PASS: TestMalformedUsageErrorOutputSelection/---/typed-value (0.00s)
+    --- PASS: TestMalformedUsageErrorOutputSelection/---/selector-is-value (0.00s)
+    --- PASS: TestMalformedUsageErrorOutputSelection/---/false-is-value (0.00s)
+    --- FAIL: TestMalformedUsageErrorOutputSelection/---json=false/json-after (0.00s)
+    --- PASS: TestMalformedUsageErrorOutputSelection/---json=false/json-before (0.00s)
+    --- FAIL: TestMalformedUsageErrorOutputSelection/---json=false/false-after (0.00s)
+    --- FAIL: TestMalformedUsageErrorOutputSelection/---json=false/true-after-false (0.00s)
+    --- PASS: TestMalformedUsageErrorOutputSelection/---json=false/terminated (0.00s)
+    --- PASS: TestMalformedUsageErrorOutputSelection/---json=false/terminated-false (0.00s)
+    --- PASS: TestMalformedUsageErrorOutputSelection/---json=false/query-value (0.00s)
+    --- PASS: TestMalformedUsageErrorOutputSelection/---json=false/query-value-false (0.00s)
+    --- PASS: TestMalformedUsageErrorOutputSelection/---json=false/attached-query-value (0.00s)
+    --- PASS: TestMalformedUsageErrorOutputSelection/---json=false/typed-value (0.00s)
+    --- PASS: TestMalformedUsageErrorOutputSelection/---json=false/selector-is-value (0.00s)
+    --- PASS: TestMalformedUsageErrorOutputSelection/---json=false/false-is-value (0.00s)
+    --- FAIL: TestMalformedUsageErrorOutputSelection/--=bogus/json-after (0.00s)
+    --- PASS: TestMalformedUsageErrorOutputSelection/--=bogus/json-before (0.00s)
+    --- FAIL: TestMalformedUsageErrorOutputSelection/--=bogus/false-after (0.00s)
+    --- FAIL: TestMalformedUsageErrorOutputSelection/--=bogus/true-after-false (0.00s)
+    --- PASS: TestMalformedUsageErrorOutputSelection/--=bogus/terminated (0.00s)
+    --- PASS: TestMalformedUsageErrorOutputSelection/--=bogus/terminated-false (0.00s)
+    --- PASS: TestMalformedUsageErrorOutputSelection/--=bogus/query-value (0.00s)
+    --- PASS: TestMalformedUsageErrorOutputSelection/--=bogus/query-value-false (0.00s)
+    --- PASS: TestMalformedUsageErrorOutputSelection/--=bogus/attached-query-value (0.00s)
+    --- PASS: TestMalformedUsageErrorOutputSelection/--=bogus/typed-value (0.00s)
+    --- PASS: TestMalformedUsageErrorOutputSelection/--=bogus/selector-is-value (0.00s)
+    --- PASS: TestMalformedUsageErrorOutputSelection/--=bogus/false-is-value (0.00s)
+    --- FAIL: TestMalformedUsageErrorOutputSelection/--=/json-after (0.00s)
+    --- PASS: TestMalformedUsageErrorOutputSelection/--=/json-before (0.00s)
+    --- FAIL: TestMalformedUsageErrorOutputSelection/--=/false-after (0.00s)
+    --- FAIL: TestMalformedUsageErrorOutputSelection/--=/true-after-false (0.00s)
+    --- PASS: TestMalformedUsageErrorOutputSelection/--=/terminated (0.00s)
+    --- PASS: TestMalformedUsageErrorOutputSelection/--=/terminated-false (0.00s)
+    --- PASS: TestMalformedUsageErrorOutputSelection/--=/query-value (0.00s)
+    --- PASS: TestMalformedUsageErrorOutputSelection/--=/query-value-false (0.00s)
+    --- PASS: TestMalformedUsageErrorOutputSelection/--=/attached-query-value (0.00s)
+    --- PASS: TestMalformedUsageErrorOutputSelection/--=/typed-value (0.00s)
+    --- PASS: TestMalformedUsageErrorOutputSelection/--=/selector-is-value (0.00s)
+    --- PASS: TestMalformedUsageErrorOutputSelection/--=/false-is-value (0.00s)
+    --- FAIL: TestMalformedUsageErrorOutputSelection/--==false/json-after (0.00s)
+    --- PASS: TestMalformedUsageErrorOutputSelection/--==false/json-before (0.00s)
+    --- FAIL: TestMalformedUsageErrorOutputSelection/--==false/false-after (0.00s)
+    --- FAIL: TestMalformedUsageErrorOutputSelection/--==false/true-after-false (0.00s)
+    --- PASS: TestMalformedUsageErrorOutputSelection/--==false/terminated (0.00s)
+    --- PASS: TestMalformedUsageErrorOutputSelection/--==false/terminated-false (0.00s)
+    --- PASS: TestMalformedUsageErrorOutputSelection/--==false/query-value (0.00s)
+    --- PASS: TestMalformedUsageErrorOutputSelection/--==false/query-value-false (0.00s)
+    --- PASS: TestMalformedUsageErrorOutputSelection/--==false/attached-query-value (0.00s)
+    --- PASS: TestMalformedUsageErrorOutputSelection/--==false/typed-value (0.00s)
+    --- PASS: TestMalformedUsageErrorOutputSelection/--==false/selector-is-value (0.00s)
+    --- PASS: TestMalformedUsageErrorOutputSelection/--==false/false-is-value (0.00s)
+FAIL
+FAIL	github.com/kybernata/ky-tavily/internal/cli	1.096s
+FAIL

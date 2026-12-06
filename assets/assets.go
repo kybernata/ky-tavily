@@ -1,25 +1,15 @@
+// Package assets embeds the shipped default asset tree as the last-resort
+// fallback the asset-resolution chain reaches for when neither a user
+// override ($XDG_CONFIG_HOME/ky-tavily/) nor an installed share tree
+// (<prefix>/share/ky-tavily/assets/) has the requested file — e.g. a bare
+// `go run` with nothing installed. Assets are inputs, never state (C5.3):
+// this package only ever reads the tree baked in at build time.
 package assets
 
-import (
-	_ "embed"
-	"errors"
-	"os"
-	"path/filepath"
-)
+import "embed"
 
-//go:embed research.md
-var research []byte
-
-// Read follows the established user override -> shipped share -> embedded fallback convention.
-func Read(config, executable string) ([]byte, error) {
-	for _, p := range []string{filepath.Join(config, "ky-tavily", "assets", "research.md"), filepath.Join(filepath.Dir(executable), "..", "share", "ky-tavily", "assets", "research.md")} {
-		b, err := os.ReadFile(p)
-		if err == nil {
-			return b, nil
-		}
-		if !errors.Is(err, os.ErrNotExist) {
-			return nil, err
-		}
-	}
-	return research, nil
-}
+// FS holds every shipped asset file. New assets need no code change here:
+// "all:*" matches any file added under this directory.
+//
+//go:embed all:*
+var FS embed.FS

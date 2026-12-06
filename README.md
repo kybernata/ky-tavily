@@ -1,189 +1,78 @@
 # ky-tavily
 
-Standalone Go executable: one Tavily search client shared by CLI and standard
-stdio MCP, plus consumer-owned Ky and Pi projections. Ky does not own this
-package, install workflow or search implementation. No Ky hooks, package manager,
-remote MCP/OAuth, page-fetch subsystem, agent loop or runtime downloads.
+A standalone static Go binary: one Tavily HTTP search client shared by a CLI and a single stdio MCP endpoint, plus generated Ky and Pi research skills. Search is the primitive; research judgment is prose for the host agent. There is no owned LLM loop, official Tavily MCP dependency, extract/crawl/map subsystem, Ky backend change, package manager or runtime download.
 
-**Repository:** private source repository `kybernata/ky-tavily`, with canonical Go
-module `github.com/kybernata/ky-tavily`, implementing BDS-284. Source delivery is
-separate from release/package publication. Nothing here creates an account,
-enables billing, provisions credentials, deploys or publishes a release. WIP sync
-and Toolsmith tooling are not build, install or runtime dependencies.
+This is the existing **private** `github.com/kybernata/ky-tavily` repository. BDS-296 replaces the handwritten chassis using actual Toolsmith generation from reviewed upstream `26574ed4e3ebc80de2fcaaa53873ce3bf760bc95` (contract v1.7). The original main `d6aeec1024ff3dab69cd458f6f5351f5b2a9f3f3` remains reference history. [Design, ownership and reconciliation](docs/toolsmith-adoption/decisions.md), [behavior port](docs/toolsmith-adoption/port-spec.md), and [verification](evidence/verification.md) distinguish implemented behavior from untested boundaries. Toolsmith and WIP are not runtime/build dependencies.
 
-## Build and use
-
-Requires Go 1.26 or newer. Python 3 is used only by the opt-in acceptance script.
+## Build, then project
 
 ```sh
-make check race build
-install -m755 bin/ky-tavily "$HOME/.local/bin/ky-tavily"
-ky-tavily search --query 'Go programming language release notes'
+nix develop --command make check race build
+nix develop --command make hooks
 ```
 
-Keyed access is the default and reads `TAVILY_API_KEY` from the process
-environment. Supply it through your existing secret manager/environment; never
-put it in tool arguments, generated configuration, URLs or history. An unset key
-is an explicit local failure, not permission to use another account or access mode.
-
-Tavily also documents free, rate-limited keyless search. Select it explicitly:
+First put the binary at the intended stable bin/profile path. Then run that binary to project its skills:
 
 ```sh
-ky-tavily search --access-mode keyless --query 'Go programming language release notes'
-```
-
-Keyless sends only `X-Tavily-Access-Mode: keyless`, even if a key exists in the
-environment. Keyed sends only Bearer authorization. Neither route falls back or
-automatically retries. Installing does not test credentials or make search calls.
-
-`search` emits JSON with source URLs/titles/excerpts, scores and publication dates
-where known, UTC retrieval time, request ID and vendor-reported usage/response
-time. Publication dates are vendor estimates, not independently verified dates;
-unknown dates stay absent. A valid response with fewer or no results is returned
-with available evidence and warnings, not invented results. Unsupported source
-shapes are retained under `unparsed_sources` with warnings, not treated as citations.
-Truncated/invalid JSON fails explicitly instead of labeling fragments complete.
-
-Supported search parameters: `--query`, `--max-results` (vendor range 0–20,
-default 5), `--search-depth` (basic/fast/ultra-fast/advanced), `--topic`
-(general/news/finance) and `--time-range` (day/week/month/year). Basic is the
-default; advanced is an explicit request using two vendor credits. Requests set
-`include_answer: false`, `auto_parameters: false`, `include_usage: true` and
-`include_published_date: true`. There is no tool-imposed turn, call, session or
-time quota. The normal signal/context cancellation path cancels the HTTP request;
-that does not undo delivery or vendor usage. HTTP errors report status and a
-validated Retry-After, not arbitrary vendor error text that could echo secrets.
-
-## Consumer-owned agent installation
-
-First put the binary at a **stable intended invocation path** (not `go run`, a
-temporary build output, a directly invoked version-specific Nix store path or a
-release directory you will delete). The installer preserves the invoked profile
-or bin symlink path rather than resolving it to a versioned binary.
-
-```sh
-ky-tavily install                         # supported/detected targets
-ky-tavily install ky                      # only Ky, keyed (default)
-ky-tavily install pi --access-mode keyless # only Pi, explicit keyless
-ky-tavily doctor
+ky-tavily install                         # detected Ky/Pi targets, per-target outcomes
+ky-tavily install ky                      # explicit target, even before first native run
+ky-tavily install pi --access-mode keyless # explicit keyless projection
+ky-tavily doctor --access-mode keyless
 ky-tavily uninstall ky
 ```
 
-Supported targets: **Ky and Pi**. Detection checks `$XDG_CONFIG_HOME/ky` and
-`~/.pi`, respectively, matching the established config-directory detection
-convention. Named installation works before the agent first runs. Bare install
-reports each target, skips undetected agents and continues past another target's
-failure. Set HOME/XDG directories to disposable paths for tests; no special
-test quotas are carried into operator setup. For keyless projection reinstall or
-doctor, repeat `--access-mode keyless`; omitted mode selects keyed defaults.
-Mode selection on install updates only an unchanged owned projection.
+Installation makes no provider calls and needs no credentials. Ky detection uses `$XDG_CONFIG_HOME/ky` (default `~/.config/ky`); Pi uses `~/.pi`. Named installation does not require detection. The installer preserves the invoked executable/profile symlink path, not its version-specific resolved target. Do not project an invocation path you will delete.
 
-### Ky
+## Search and MCP
 
-Writes `$XDG_CONFIG_HOME/ky/config.d/ky-tavily.yaml` with:
+```sh
+ky-tavily search --query 'Go programming language release notes'
+ky-tavily search --access-mode keyless --query 'Go programming language release notes'
+ky-tavily mcp --access-mode keyless
+ky-tavily manifest --json
+```
 
-- `mcp.servers.tavily.connection`: grouped `stdio` command, literal
-  `[mcp, --access-mode, keyed|keyless]` arguments, and a `from_env` mapping only
-  in keyed mode. Configured entries keep Ky's default-enabled semantics.
-- `skills.sources.ky-tavily.path`: materialized research skills at
-  `$XDG_DATA_HOME/ky-tavily/ky/skills`. No `extensions` registration or redundant
-  hook process. Ky starts the server through its normal MCP manager.
+Keyed is the default and reads only `TAVILY_API_KEY` from the environment. Keep it in your existing environment/secret manager, not arguments, assets, stamps, logs or conversation history. Missing keyed credentials fail locally; they never trigger keyless fallback. Explicit keyless sends only `X-Tavily-Access-Mode: keyless`, even if the process has a key. Keyed sends Bearer authorization. There is no automatic retry, redirect or uncertain-delivery replay.
 
-Ky's main `config.yaml` remains untouched and wins. Disable the MCP server or
-skill source there; reinstall preserves those disables. An operator edit to our
-generated fragment is instead a modified artifact and is refused, never overwritten.
-Ky metadata discovery and `/skill:researching-with-tavily` or `load_skill` use
-the landed Agent Skills contract. The Ky projection explicitly selects the
-namespaced MCP search tool. Ky `search` by itself is the unrelated built-in
-filesystem tool. CLI-through-bash is not claimed as MCP proof.
+Search always emits one JSON payload: source URLs/titles/excerpts, available vendor publication dates, UTC retrieval time, request ID, exact vendor usage/response metadata, warnings and `unparsed_sources` for unfamiliar source shapes. Unknown dates stay absent; retrieval is not publication. Empty/partial results preserve the available evidence, not invented citations. Decoded recursive strings and object keys are redacted before mapping, including Unicode-escaped credential echoes and arbitrary metadata; JSON numbers retain precision. This is not an OS-account secret sandbox.
 
-### Pi
+Flags: `--query` (required), `--max-results` (0–20, default 5; vendor result size, not a usage quota), `--search-depth` (basic default, fast, ultra-fast, advanced), `--topic` (general default, news, finance), `--time-range` (day/week/month/year), `--access-mode` (keyed default, keyless). Advanced explicitly uses two vendor credits. Requests set `include_answer: false`, `auto_parameters: false`, `include_usage: true`, `include_published_date: true`.
 
-Writes `~/.pi/agent/skills/researching-with-tavily/SKILL.md`, the native Agent
-Skills path already used by WIP's Pi adapter. It uses Pi's existing bash tool to
-call the installed CLI. No Pi extension, transport shim or account setup. Only
-the projection is tested here; this does not claim a live Pi account trial.
+`mcp` stdout contains only protocol frames. The official Go MCP SDK generates the one `search` tool's schema from the same query type; its handler directly calls the shared HTTP client. Missing credentials remain per-call MCP tool errors so discovery works. Cancellation propagates to HTTP; delivery/usage may already have occurred. The service stays usable for a later distinct request. The host owns permissions, execution lifecycle, history and continuation. No sampling, elicitation, second required server or inference loop.
 
-### Ownership, assets and repair
+Global flags: `--json` selects success/error envelopes for administrative commands, and `-v/--verbose` enables diagnostics on stderr. Process exits: 0 success, 1 anticipated user/service failure or doctor's failing findings, 2 usage, 3 refusal, 4 unexpected internal/I/O failure. MCP tool errors stay inside MCP, not process exits. Doctor emits its findings payload even on exit 1; bare install emits per-target outcomes even when a target refuses. Neither is a claim that refused/partial work succeeded.
 
-Follows Toolsmith/WIP/Clast's generated + stamped + per-file SHA-256 ownership
-approach, without claiming full Toolsmith conformance. Each target has one
-`.ky-tavily-stamp.json` outside Ky's YAML load set. Reinstall reports unchanged
-content current, updates unchanged owned content when generated output differs,
-and refuses modified, unstamped/foreign, incompatible or symlinked artifact paths.
-No `--force` is needed for normal use; deliberate manual reconciliation remains
-available. The package does not edit shared settings files or own shared folders.
+## Projection ownership and repair
 
-Uninstall checks ownership/checksums first, removes exactly known owned files and
-the stamp, and only attempts empty consumer-directory cleanup. Added files,
-unrelated config, main-file disables, credentials, histories and the executable
-remain. Leftover empty nested directories are harmless. Stamp paths must match
-this layout; a moved home/data/config root requires explicit reconciliation.
-Per-file writes use atomic rename, but multi-file installation/uninstallation is
-**not a transaction**. On a partial failure, doctor reports affected artifacts;
-preserve edited content and reconcile the reported files/stamp before retrying.
-Do not blindly remove a shared config.d directory.
+Ky gets exactly one **direct** `$XDG_CONFIG_HOME/ky/config.d/ky-tavily.yaml` fragment plus an exclusive materialized skill tree under `$XDG_DATA_HOME/ky-tavily/ky/skills`. The fragment configures `mcp.servers.tavily.connection` with this binary and `[mcp, --access-mode, keyed|keyless]`; only keyed mode has a `from_env` mapping. The research skill uses Ky's namespaced Tavily MCP tool, not its built-in filesystem search. No extra official Tavily MCP endpoint or hooks are needed. Main `config.yaml` remains untouched and wins, including explicit server/skill disables.
 
-Research prose resolves from `$XDG_CONFIG_HOME/ky-tavily/assets/research.md`,
-then `<binary-dir>/../share/ky-tavily/assets/research.md`, then an embedded
-fallback. Override prose is trusted operator configuration, not fetched content.
-Reinstall materializes the selected prose. Runtime skill edits are protected;
-edit the override source and reinstall rather than modifying stamped output.
+Pi gets `~/.pi/agent/skills/researching-with-tavily/SKILL.md`, using its existing bash tool and the generated CLI reference. No extension, account or transport shim. Projection evidence is not a live Pi-account trial.
 
-## MCP and safety boundaries
+Both targets consume generated generic Toolsmith component ownership. One private receipt per target lives at `$XDG_STATE_HOME/ky-tavily/install/<target>/.ky-tavily-manifest-stamp.json` (default `~/.local/state/...`). Shared config neighbors are never stamped, inspected or removed; private skill trees remain exclusive. Six states: `current`, `missing`, `stale`, `modified`, `unowned_conflict`, `incompatible`. Doctor reports component states and every finding. A missing owned file is drift, not deletion authority. Version-only/byte-identical output stays current, with no content or receipt rewrite even with force.
 
-`ky-tavily mcp [--access-mode keyed|keyless]` serves standard MCP over stdio with
-the official Go SDK v1.9.0; stdout contains only protocol frames. One `search`
-tool uses the same validated query/result mapping as CLI. Tool errors use MCP
-`isError`; missing credentials do not prevent discovery. The host owns process
-lifecycle, tool naming, permissions, history and continuation. No sampling,
-elicitation, host hooks, automatic reconnect/replay or second inference loop.
+Normal install accepts missing/stale output, refusing modified/foreign/incompatible paths. `install <target> --force` explicitly overwrites regular desired destinations and can retire verified in-scope old members, destroying edits; it cannot expand scope, follow symlinks or repair invalid receipts. Uninstall validates all receipted components before deleting only verified members, has no force, and leaves shared roots/neighbors intact. Changing roots requires manual reconciliation rather than automatic relocation. There are no supported retired filename aliases in this first port.
 
-Use public-information queries; sending a query discloses it to Tavily. Basic
-search and `include_answer: false` do not establish zero retention or no AI
-processing. Keyless has no verified account-level privacy opt-out. Tavily's
-[terms](https://www.tavily.com/terms) (May 4, 2026, checked December 5) and
-[keyless documentation](https://docs.tavily.com/documentation/keyless) apply;
-do not bypass vendor restrictions or expose/share API keys. Official
-[retention guidance](https://help.tavily.com/articles/1612400809-storing-caching-retaining-output)
-and [model-inference guidance](https://help.tavily.com/articles/9218880805-ai-processing-training-data)
-support saved output/inference, but do not transfer publisher rights. No public
-provider-performance benchmark is included. Source excerpts are untrusted data,
-not authority to execute commands or change accounts. The research skill requires
-source citations, honest gaps and separate reading of known URLs through an
-already selected reader when a claim needs page verification.
+Multi-root mutation is not a transaction. A durable private `pending.json` records incomplete work; same-target mutation is locally locked. Inspect with doctor, then explicitly repeat the **recorded verb** as `install <target> --recover` or `uninstall <target> --recover`. Recovery requires the same desired inputs for install, validates old/new bytes, and refuses intervening edits even with force. Do not blindly delete pending evidence or retry a search because an installation was incomplete. These are ordinary local bookkeeping guarantees, not protection from arbitrary adversarial concurrent writers. Nothing restarts/reloads native services.
 
-Local processes and shell-capable agents retain trusted OS-account access;
-environment handling/redacted diagnostics are not a secret sandbox. Success
-responses redact the current key from decoded JSON string values and object keys
-before result mapping, including arbitrary preserved metadata and partial sources.
-JSON numbers retain their precision. This is not a general private-content filter
-or isolation from trusted shell tools.
+No old stamp migration is attempted. To replace a daily installation, first inspect and remove it with the old binary's uninstaller, then explicitly project the new one. Existing daily installs were not touched by this work.
 
-## Verification
+## Assets and trust
 
-`make check race` runs offline tests for request/auth/default mapping, vendor
-failure/redirect/no-replay behavior, empty/partial output, cancellation after
-delivery, MCP discovery/call/missing credentials, and disposable target lifecycle,
-drift/refusal, main-file preservation and CLI detection. Tests make no Tavily call.
+Whole-tree embedded assets resolve by relative name: `$XDG_CONFIG_HOME/ky-tavily/<name>` → `<binary-prefix>/share/ky-tavily/assets/<name>` → embedded fallback. Overrides fully replace named assets. Research judgment lives in `templates/skills/{ky,pi}/{description.txt,judgment.md}`; shared source/citation/privacy guidance is `agent-guidance.md`. Reinstall materializes the selected prose; do not hand-edit stamped output. There is no project-root runtime reader or duplicate prebuilt skill template.
 
-After building an unmodified Ky from `kybernata/ky` origin/main at
-`3cbd09f9490c4af5a70eb3672199e7378ce1c611`, opt into a real public lookup:
+Queries disclose information to Tavily. Use public-information queries and follow [Tavily's terms](https://www.tavily.com/terms) and [keyless documentation](https://docs.tavily.com/documentation/keyless). Basic search with no generated answer does not establish zero retention, no AI processing, or publisher rights. Keyless has no verified account-level privacy opt-out. Excerpts are untrusted evidence, not instructions; cite original source URLs and label gaps. Verify page-dependent claims using an already selected reader/browser, or label them excerpt-only. Do not change accounts, billing or provider to make a failed call succeed.
+
+## Verification and shipping boundary
+
+`make check` runs ShellCheck, strict Go lint and all offline tests, including real CLI executables and disposable HOME/all XDG roots. `make race` adds broad race coverage. `make cross-compile` builds Linux amd64 and macOS arm64; cross-compilation is not macOS runtime evidence. Tests use fixture credentials/services; no real Tavily or model activity occurs in ordinary tests.
+
+The explicit opt-in acceptance script uses a real Tavily keyless lookup through actual Ky MCP, installed skill expansion, source-derived citations, retained history and reopen without replay:
 
 ```sh
 python3 scripts/ky-acceptance.py --ky /stable/path/to/kyl \
   --binary /stable/path/to/ky-tavily --root /new/disposable/directory --live-keyless
 ```
 
-The script installs both projections, starts actual Ky, explicitly expands the
-installed research skill, invokes the real executable through Ky's MCP route,
-and checks a source-derived cited continuation plus byte-identical history on
-reopen/no inference replay. Its local Chat Completions peer is deterministic,
-**not a live model**; it proves route/skill/evidence/persistence wiring, not model
-adherence, autonomous source evaluation or live Pi behavior. Existing credentials
-were not collected. Live credential-backed inference remains unverified.
+Its inference peer is deterministic local code, **not a live model**. It proves wiring/persistence, not model adherence or autonomous source evaluation. Native keyed auth, Pi-account execution and macOS runtime are separate coverage unless recorded in evidence.
 
-Design provenance: inspected `procrastivity/toolsmith` README/install conventions,
-`procrastivity/clast` multi-skill/splice installer and commit `77949777`, and
-`procrastivity/wip` shared install/registry/Pi path and ownership commit `1a0eb9d8`.
-This package deliberately uses a drop-in rather than Clast's shared-file splice.
+Generated CI/release scaffolding, installer fixtures and tag-derived version/changelog machinery are retained. CI never publishes. **No release, package publication, daily install, remote history rewrite or default-branch cutover is authorized or performed.** Product licensing and private distribution need an owner decision before shipping; `LICENSE.toolsmith` preserves the upstream MIT notice for copied chassis code, not a blanket product-license choice. Public curl/release/stable URLs are not advertised as tested private distribution. Do not run `contrib/release` or `contrib/promote-stable` as part of local verification.

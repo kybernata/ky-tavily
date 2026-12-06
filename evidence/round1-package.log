@@ -1,0 +1,4 @@
+warning: Git tree '/home/user/workspace/repo/.amp/in/orb-backup/ky-tavily-bds296' is dirty
+this derivation will be built:
+  /nix/store/k145biz77jblqka2ifgqccs4xfs07vxb-ky-tavily-d6aeec1-dirty.drv
+building '/nix/store/k145biz77jblqka2ifgqccs4xfs07vxb-ky-tavily-d6aeec1-dirty.drv'...

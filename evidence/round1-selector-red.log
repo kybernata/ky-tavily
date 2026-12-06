@@ -1,0 +1,49 @@
+warning: Git tree '/home/user/workspace/repo/.amp/in/orb-backup/ky-tavily-bds296' is dirty
+ky-tavily dev shell — run 'make check' to lint+test, 'make hooks' to install pre-commit.
+=== RUN   TestUsageErrorOutputSelection
+=== RUN   TestUsageErrorOutputSelection/unknown/json-before
+=== RUN   TestUsageErrorOutputSelection/unknown/json-after
+    e2e_test.go:225: json=true: {stdout: stderr:ky-tavily: search: unknown flag: --bogus
+         exit:2}
+=== RUN   TestUsageErrorOutputSelection/typed/json-before
+=== RUN   TestUsageErrorOutputSelection/typed/json-after
+    e2e_test.go:225: json=true: {stdout: stderr:ky-tavily: search: invalid argument "x" for "--max-results" flag: strconv.ParseInt: parsing "x": invalid syntax
+         exit:2}
+=== RUN   TestUsageErrorOutputSelection/unknown/false-after
+    e2e_test.go:225: json=false: {stdout: stderr:{"error":{"code":"validation.usage","message":"unknown flag: --bogus"}}
+         exit:2}
+=== RUN   TestUsageErrorOutputSelection/typed/false-after
+    e2e_test.go:225: json=false: {stdout: stderr:{"error":{"code":"validation.usage","message":"invalid argument \"x\" for \"--max-results\" flag: strconv.ParseInt: parsing \"x\": invalid syntax"}}
+         exit:2}
+=== RUN   TestUsageErrorOutputSelection/unknown/true-after-false
+    e2e_test.go:225: json=true: {stdout: stderr:ky-tavily: search: unknown flag: --bogus
+         exit:2}
+=== RUN   TestUsageErrorOutputSelection/typed/false-before
+=== RUN   TestUsageErrorOutputSelection/unknown/terminated
+=== RUN   TestUsageErrorOutputSelection/typed/terminated
+=== RUN   TestUsageErrorOutputSelection/unknown/terminated-false
+=== RUN   TestUsageErrorOutputSelection/unknown/query-value
+=== RUN   TestUsageErrorOutputSelection/typed/query-value
+=== RUN   TestUsageErrorOutputSelection/typed/typed-value
+=== RUN   TestUsageErrorOutputSelection/unknown/attached-value
+=== RUN   TestUsageErrorOutputSelection/unknown/value-is-false
+--- FAIL: TestUsageErrorOutputSelection (0.07s)
+    --- PASS: TestUsageErrorOutputSelection/unknown/json-before (0.01s)
+    --- FAIL: TestUsageErrorOutputSelection/unknown/json-after (0.00s)
+    --- PASS: TestUsageErrorOutputSelection/typed/json-before (0.00s)
+    --- FAIL: TestUsageErrorOutputSelection/typed/json-after (0.00s)
+    --- FAIL: TestUsageErrorOutputSelection/unknown/false-after (0.00s)
+    --- FAIL: TestUsageErrorOutputSelection/typed/false-after (0.00s)
+    --- FAIL: TestUsageErrorOutputSelection/unknown/true-after-false (0.00s)
+    --- PASS: TestUsageErrorOutputSelection/typed/false-before (0.00s)
+    --- PASS: TestUsageErrorOutputSelection/unknown/terminated (0.00s)
+    --- PASS: TestUsageErrorOutputSelection/typed/terminated (0.00s)
+    --- PASS: TestUsageErrorOutputSelection/unknown/terminated-false (0.00s)
+    --- PASS: TestUsageErrorOutputSelection/unknown/query-value (0.00s)
+    --- PASS: TestUsageErrorOutputSelection/typed/query-value (0.00s)
+    --- PASS: TestUsageErrorOutputSelection/typed/typed-value (0.00s)
+    --- PASS: TestUsageErrorOutputSelection/unknown/attached-value (0.00s)
+    --- PASS: TestUsageErrorOutputSelection/unknown/value-is-false (0.00s)
+FAIL
+FAIL	github.com/kybernata/ky-tavily/internal/cli	0.734s
+FAIL

@@ -1,0 +1,110 @@
+# BDS-296 — Toolsmith adoption
+
+Design of record: Linear BDS-296 (explicitly started by Beau), the planning project's `docs/exploration-charter.md`, and the [Toolsmith assessment, stages 5–6](https://ampcode.com/artifacts/ky-tavily-toolsmith-assessment-a06d0038-4a00-49db-ab2c-125e732de771). This record implements that direction; it is not release authorization.
+
+**Status:** Independent round 3 CLEAR, after two changes-requested outcomes. Beau's post-clear procedure authorizes normal integration into the existing private repository's main branch. No release, daily installation, licensing decision or visibility change is authorized. Earlier local-only statements below describe their historical review checkpoints.
+
+## D1 — Generate, then port
+
+Actually cloned and built `procrastivity/toolsmith` at reviewed BDS-295 commit `26574ed4e3ebc80de2fcaaa53873ce3bf760bc95`, rather than copying a stale parent's chassis or calling old handwritten main conformant. Toolsmith version `v0.0.4-1-g26574ed`, commit `26574ed`, build date `2026-12-06T06:16:09Z`; binary SHA256 `3f181c3d98923dde69f42069870a230b6cbe6b4ad6e789de521eec430fa3e4b9`. Clean `git archive HEAD` SHA256 `f18e4b59ad1d067dbbc1288b0473b88cf4f6ccfdf439c3f5d5b638c0d13d6eba`.
+
+Supported command, run from that Toolsmith checkout after `nix develop --command make build`:
+
+```sh
+./bin/toolsmith new ky-tavily --module github.com/kybernata/ky-tavily \
+  --dir /home/user/workspace/repo/.amp/in/orb-backup/ky-tavily-generated --no-git
+```
+
+The generated sibling is retained separately for comparison. Fresh product main was fetched at `d6aeec1024ff3dab69cd458f6f5351f5b2a9f3f3`; branch `beau/bds-296-toolsmith` is an ordinary feature replacement. Beau waived a separate planning/reboot repository and careful CLI/stamp backward compatibility; orphaning was permitted, not required. Retaining normal history is simpler and does not imply remote cutover permission.
+
+## D2 — Shared ownership is generic; native layout is target policy
+
+Use generated T40 ownership unchanged for private receipts, shared explicit file sets, exclusive trees, drift, scoped force/uninstall, locks and interrupted recovery. Ky's adapter declares exactly one direct config.d file and a private materialized skill tree. Pi declares its native skill tree. There is no private pseudo-projection root symlinked into Ky, custom second stamping engine or Ky backend edit. Uninstall resolves compiled roots/scope without re-reading tunable assets. No supported historical aliases are invented. Actual old projections require explicit old-uninstaller/manual reconciliation, not silently accepted stamps.
+
+The manifest is the only command catalog. Research renders its deterministic command table from it; the Ky launch route requires the registered `mcp` control-plane verb and access-mode argument. Prose remains overrideable assets. No duplicate hand-maintained CLI table, official Tavily MCP runtime or owned LLM workflow.
+
+## D3 — Toolchain and application seams
+
+Generated Nix pin had an older Go/linter than the existing MCP SDK required. Use accepted Ky's actual nixpkgs revision `b7c2ada94fe99c15b0dbcf4d11fd7850b957a436`, Go 1.26.5 and golangci-lint 2.12.2; no downgrade or blanket lint disable. Generated Cobra errors/argument acceptance were tightened: version/manifest and runtime verbs reject undeclared positionals; required query is declared in the manifest. Anticipated client failures use shared validation/advisory envelopes; argument failures use the same renderer with exit 2. Bare multi-target install returns `install.findings-present`, exit 1, with per-target rows; targeted refusal remains exit 3. This applies C2.5 instead of silently carrying generated payload-on-refusal ambiguity.
+
+MCP reads injected closable stdin as well as injected stdout/stderr. Shutdown closes input to unblock reads, not the process's output writer. Main owns signal context; MCP receives the same build identity as version/manifest. Native MCP cancellation/reuse is tested over IOTransport, in addition to actual executable initialization/list/call/error/reuse and successful actual Ky keyless calls. No production fault-injection environment or endpoint override was introduced to make tests easy.
+
+Round 1 independent review confirmed that Cobra's early failure could hide a later global `--json` or `--json=false`. A red-before executable regression reproduced five failures, including both reported unknown-flag/invalid-integer cases. That repair passed the exact argument vector from main and separately selected usage-error output with pflag `ParseAll`, using actual command flag metadata without setting values or doing domain conversion. It passed all 16 before/after/false/terminator/value controls, but round 2 found that malformed long syntax still stopped this secondary parser. The round-1 evidence remains historical, not a claim that it covered this later-discovered case.
+
+Round 2 replaces the secondary validating parser with an arity-only walk over the selected command's declared flags. It neither edits argv nor strips suspicious tokens: required flag values are consumed intact (even `---...`, `--=...`, `--` or selector-like text), optional/attached values and short clusters are respected, and standalone `--` ends selection. Unknown/malformed options cannot stop the walk. Only actual `--json` flags with valid boolean values update output mode; Cobra alone still validates the untouched argv and supplies its original message/exit 2. Public executable red-before: 21 failed / 83 passing cases; green-after: 104 passing across seven malformed-syntax spellings plus the prior/opaque/command-valued/admin/MCP controls. No new dependencies, provider calls or native behavior changes.
+
+## D4 — Boundaries and unresolved shipping choices
+
+Default keyed auth and explicit keyless behavior are preserved with no retries/fallback. Actual public keyless CLI and Ky acceptance are authorized; native key/account collection and billing changes are not needed. Deterministic inference evidence is not a live-model evaluation; Pi projection is not a Pi-account trial; Darwin crossbuild is not native runtime evidence.
+
+Upstream MIT notice stays in `LICENSE.toolsmith` and `NOTICE`. Do not assign the product an MIT license merely because a generator emitted one. Product license and workable private distribution remain owner decisions **before shipping**, not local implementation blockers. Generated tag/release scaffolding exists but was not run. No remote tags, publication, default-branch change or daily profile install.
+
+WIP is coordination only: local planning Matter `bds-296` (`01M94ZWY0EVNV1MM08M352YQYF`) was planned and started before implementation, then findings appended and paused for independent review. No matching server Repo existed for planning or ky-tavily in the account-wide listing; the existing Ky binding is unrelated and must not be reused. Exactly one turn-end `sync run --connection orb --json` followed the original adoption turn's WIP verbs: exit 1, `sync.failed`, `Repo is not actively paired`. Rounds 1 and 2 each resumed the same matter, recorded the repair and paused for re-review; each turn's single sync had the same unpaired result. No server project/account or binding was created. This unavailable route is not a Toolsmith prerequisite.
+
+## D5 — Deliberate contract reconciliation (v1.7)
+
+Every clause below was read, including additions through v1.7. The emitted `contractReconciledMinor: 7` means this reading occurred, not an assertion that the checker proves semantics. [Port spec](port-spec.md) and [verification record](../../evidence/verification.md) provide runtime evidence beyond static presence.
+
+| Clause | Disposition and evidence |
+|---|---|
+| C1.1 | Static Cobra binary, CGO=0 in make/CI/Nix. Linux executable plus Linux amd64/Darwin arm64 builds. |
+| C1.2 | Main only constructs injected streams/build identity, signal context and executes root. |
+| C1.3 | Root is the sole verb-package registration/import point; no init registration. |
+| C1.4 | One package per verb; client/server/ownership domain packages are siblings. |
+| C1.5 | Deliberate existing official Go MCP SDK plus Cobra and YAML; no official Tavily server dependency. Vendored closure, no runtime manager. |
+| C1.6 | Generated .envrc/Nix buildGoModule/flake-utils; actual asset share tree, assets.go excluded. Pinned usable nixpkgs, not additional runtime dependencies. |
+| C1.7 | Make tag-derived version, Nix commit-derived identity; no VERSION file; flake documents distinction. |
+| C2.1 | Streams threaded through all verbs, including MCP stdin; forbidigo enforced. |
+| C2.2 | Payload-only stdout; errors stderr. Doctor and bare install use sanctioned findings verdicts. MCP owns framed protocol stdout. |
+| C2.3 | Only global json/verbose; unused generated project-root exposure removed. |
+| C2.4 | Closed 0–4 table; tests distinguish validation/usage/refusal/internal; no new exit number. |
+| C2.5 | One shared typed error/renderer; query/service and usage failures mapped deliberately. Findings-present is not a success claim. |
+| C2.6 | Standard HOME/XDG roots isolate actual binaries; HTTP fixtures and injected IO use real dependency APIs, no test-only production interfaces/env quotas. |
+| C2.7 | CLI TestMain builds actual binary; complete HOME/XDG isolation and empty fixture key. |
+| C3.1 | Actual manifest JSON identity/schema/verbs/assets verified from executable. |
+| C3.2 | search/administration plumbing; MCP control-plane; hard error on missing annotation. No llm kind. |
+| C3.3 | Resolved whole asset tree/checksums; independent override and digest tests. |
+| C3.4 | Independently blank emitted digest bytes and hash exact canonical JSON. |
+| C3.5 | Manifest means self-description; ownership data called stamp/receipt. Generated historical stamp basename retained, not a second self-description. |
+| C3.6 | Declares toolsmith/v1; check report has explicitly bounded coverage. |
+| C3.7 | No speculative output schemas; MCP inferred input/output from the shared domain types. |
+| C3.8 | Cobra Use's literal positional usage exposed; runtime verbs reject extras; required query flag emitted. |
+| C3.9 | Not applicable: no alias/split pairs or namespace. |
+| C3.10 | Minor 7 records this full reconciliation; no dependency-version pin masquerading as semantic proof. |
+| C4.1 | Binary first, projection second; stable invoked profile path preserved. No daily installation performed. |
+| C4.2 | One Ky/Pi registry; both use compiled Plan roots/member scopes; nil manifest for uninstall. |
+| C4.3 | Native adapters render only; generated engine/verbs enforce policy. Files are materialized, not linked. Only plumbing table projects; MCP launch references control-plane explicitly. |
+| C4.4 | One private versioned receipt per target, compiled scope checked; generated guidance stamped; credentials absent. |
+| C4.5 | All six states exercised on disposable real executable Ky/Pi targets; active native sessions are not silently reloaded. |
+| C4.6 | Disk/receipt versus desired/receipt checks distinct; all findings; current no content/receipt writes, including version-only and force. |
+| C4.7 | Verified whole-target uninstall before deletion, no force, neighbors/main disables preserved; doctor emits exhaustive flat findings. |
+| C4.8 | Actual mixed files/tree plan. Symlink/root-scope rejection, partial operations/explicit recovery and intervening edit refusal tested with build-only overlay after durable boundaries. No splice/emit-only target is needed. No cross-root atomicity claim. |
+| C4.9 | Ky's private XDG data skill tree is generated/stamped, separate from read-side assets. |
+| C4.10 | No lifecycle shim necessary; no invented hook verb. |
+| C5.1 | XDG override → executable-relative share → embedded whole tree; research prose is assets. |
+| C5.2 | Full replacement by relative name; generated config reader's key merge remains separate. |
+| C5.3 | Asset code only reads; no reverse parsing skills into behavior. Receipt reads are state, not assets. |
+| C5.4 | No new large/encumbered embed; vendor notices preserved. Product license is not inferred. |
+| C5.5 | Not enabled: no project-aware runtime reader. Generated internal resolver/tests remain, but no misleading global selector. |
+| C6.1 | Generated annotated-tag release model retained; no tag/release triggered. Private distribution still pre-shipping. |
+| C6.2 | Make git describe match and cliff tag pattern agree; actual version stamped from current source. |
+| C6.3 | No committed CHANGELOG; generated changelog/release-note targets retained. |
+| C6.4 | Tag workflow gates check, crossbuilds, explicitly names assets/checksums. Static scaffold, not exercised publication. |
+| C6.5 | SHA-pinned separate CI lint/test/race/Nix/crossbuild jobs; all build commands use Nix shell; no CI publication. New-app hosted CI awaits authorized push. |
+| C6.6 | **Historical exception:** existing root commit `Add standalone multi-agent Tavily integration` is not conventional. New hook + both-stage installation enforce going forward. Do not claim commit-one compliance or rewrite history to manufacture it. Beau waived reboot; ordinary replacement preserves audit history. |
+| C6.7 | Strict schema-v2 lint enables required analyzers/formatter; 0 issues after mechanical fixes, no broad suppression. |
+| C6.8 | Generated ignore posture covers local guidance/build/Nix, vendored tree explicitly included. No new production per-clone state directory. |
+| C7.1 | This decisions record names design of record/status and ends with current boundary. |
+| C7.2 | Port spec included in source handoff for eventual approved commit; retained-source behaviors and changes are explicit. |
+| C7.3 | Evidence committed alongside implementation on eventual approved delivery, not claimed already committed now. Raw disposable native roots retained outside source. |
+| C7.4 | Constraint comments cite contract/port policy; no unrelated comment rewrite. |
+| C7.5 | README explains purpose/two-step projection/design/evidence and honest private-distribution limit. |
+| C8.1 | **Not an owned shape:** search primitive plus host-agent judgment, no CLI LLM endpoint/loop; no fabricated dual-flow promise. |
+| C8.2 | Search deterministic work shared directly by CLI/MCP, no hidden second research engine. No shape-private logic. |
+| C8.3 | Namespace adoption is optional for this no-shape tool. Keep flat CLI; no compatibility-driven duplicate tree. |
+| C8.4 | No shape document/name required or falsely added. |
+| C8.5 | No paired verbs; no alias-of claims to test. |
+
+## Where this stands
+
+The native read/write boundaries requested here are implemented in the existing private repository, not in the planning project or Ky backend. Independent round 3 cleared source tree `39a1d4bd9a19aa3c9359d9d5c619c84b14816f4a`, including an independently reconstructed archive and an additional 97-case executable matrix. A fresh post-clear fetch found main unchanged at `d6aeec1024ff3dab69cd458f6f5351f5b2a9f3f3`; there is no concurrent product delta to reconcile. The only post-clear source changes update this review/delivery documentation, not runtime behavior, assets or tests. Combined local checks are recorded in the verification record. Normal private main integration is now authorized; publication, licensing, default-branch changes and expansion into an inference platform are not.

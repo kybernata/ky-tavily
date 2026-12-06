@@ -1,0 +1,1 @@
+{"status": "passed", "session": "1c5873f1f6c8781db221a066", "provider_requests": 2, "tavily_request_id": "4e3f073d-d67f-4a11-858b-41d0a50de330", "history_sha256": "6f50a1fa100966c05ce540758a452277d68e86320488a26aff0496ef7d5eb108", "limitations": "real Tavily + actual Ky MCP/skill/history; deterministic provider, not live-model adherence"}

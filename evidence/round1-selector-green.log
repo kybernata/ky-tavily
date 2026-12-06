@@ -1,0 +1,39 @@
+warning: Git tree '/home/user/workspace/repo/.amp/in/orb-backup/ky-tavily-bds296' is dirty
+error (ignored): SQLite database '/home/user/.cache/nix/eval-cache-v6/1ff595a2cb0c6741a134263e7bbc22d61b47d9b3da80464e3912bb86283516c0.sqlite' is busy
+ky-tavily dev shell — run 'make check' to lint+test, 'make hooks' to install pre-commit.
+=== RUN   TestUsageErrorOutputSelection
+=== RUN   TestUsageErrorOutputSelection/unknown/json-before
+=== RUN   TestUsageErrorOutputSelection/unknown/json-after
+=== RUN   TestUsageErrorOutputSelection/typed/json-before
+=== RUN   TestUsageErrorOutputSelection/typed/json-after
+=== RUN   TestUsageErrorOutputSelection/unknown/false-after
+=== RUN   TestUsageErrorOutputSelection/typed/false-after
+=== RUN   TestUsageErrorOutputSelection/unknown/true-after-false
+=== RUN   TestUsageErrorOutputSelection/typed/false-before
+=== RUN   TestUsageErrorOutputSelection/unknown/terminated
+=== RUN   TestUsageErrorOutputSelection/typed/terminated
+=== RUN   TestUsageErrorOutputSelection/unknown/terminated-false
+=== RUN   TestUsageErrorOutputSelection/unknown/query-value
+=== RUN   TestUsageErrorOutputSelection/typed/query-value
+=== RUN   TestUsageErrorOutputSelection/typed/typed-value
+=== RUN   TestUsageErrorOutputSelection/unknown/attached-value
+=== RUN   TestUsageErrorOutputSelection/unknown/value-is-false
+--- PASS: TestUsageErrorOutputSelection (0.06s)
+    --- PASS: TestUsageErrorOutputSelection/unknown/json-before (0.00s)
+    --- PASS: TestUsageErrorOutputSelection/unknown/json-after (0.00s)
+    --- PASS: TestUsageErrorOutputSelection/typed/json-before (0.00s)
+    --- PASS: TestUsageErrorOutputSelection/typed/json-after (0.00s)
+    --- PASS: TestUsageErrorOutputSelection/unknown/false-after (0.00s)
+    --- PASS: TestUsageErrorOutputSelection/typed/false-after (0.00s)
+    --- PASS: TestUsageErrorOutputSelection/unknown/true-after-false (0.00s)
+    --- PASS: TestUsageErrorOutputSelection/typed/false-before (0.00s)
+    --- PASS: TestUsageErrorOutputSelection/unknown/terminated (0.00s)
+    --- PASS: TestUsageErrorOutputSelection/typed/terminated (0.00s)
+    --- PASS: TestUsageErrorOutputSelection/unknown/terminated-false (0.00s)
+    --- PASS: TestUsageErrorOutputSelection/unknown/query-value (0.00s)
+    --- PASS: TestUsageErrorOutputSelection/typed/query-value (0.00s)
+    --- PASS: TestUsageErrorOutputSelection/typed/typed-value (0.00s)
+    --- PASS: TestUsageErrorOutputSelection/unknown/attached-value (0.00s)
+    --- PASS: TestUsageErrorOutputSelection/unknown/value-is-false (0.00s)
+PASS
+ok  	github.com/kybernata/ky-tavily/internal/cli	0.651s
