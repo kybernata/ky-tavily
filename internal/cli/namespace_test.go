@@ -1,0 +1,331 @@
+package cli_test
+
+import (
+	"encoding/json"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+func xyFragment(root string) string {
+	return filepath.Join(root, "config/xy/config.d/ky-tavily.yaml")
+}
+
+func xySkill(root string) string {
+	return filepath.Join(root, "data/ky-tavily/ky@xy/skills/researching-with-tavily/SKILL.md")
+}
+
+// snapshot lists every path under root with its file bytes, so a test can prove
+// a command wrote nothing (no config, data, state or lock dirs or files).
+func snapshot(t *testing.T, root string) map[string]string {
+	t.Helper()
+	out := map[string]string{}
+	err := filepath.WalkDir(root, func(p string, d os.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		rel, _ := filepath.Rel(root, p)
+		if d.IsDir() || d.Type()&os.ModeSymlink != 0 {
+			out[rel+"/"] = ""
+			return nil
+		}
+		b, err := os.ReadFile(p)
+		out[rel] = string(b)
+		return err
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return out
+}
+
+func sameSnapshot(t *testing.T, before, after map[string]string) {
+	t.Helper()
+	if len(before) != len(after) {
+		t.Fatalf("filesystem changed: %v -> %v", before, after)
+	}
+	for k, v := range before {
+		if w, ok := after[k]; !ok || w != v {
+			t.Fatalf("filesystem changed at %s", k)
+		}
+	}
+}
+
+type doctorPayload struct {
+	Findings []struct{ Code, Message string }
+	Targets  []struct{ Harness, State string }
+}
+
+func doctorJSON(t *testing.T, root string, args ...string) (doctorPayload, result) {
+	t.Helper()
+	r := run(t, root, append([]string{"doctor", "--json"}, args...)...)
+	var p doctorPayload
+	if err := json.Unmarshal([]byte(r.stdout), &p); err != nil {
+		t.Fatalf("doctor: %+v %v", r, err)
+	}
+	return p, r
+}
+
+func (p doctorPayload) target(name string) string {
+	for _, v := range p.Targets {
+		if v.Harness == name {
+			return v.State
+		}
+	}
+	return ""
+}
+
+func (p doctorPayload) hasCode(code string) bool {
+	for _, f := range p.Findings {
+		if f.Code == code {
+			return true
+		}
+	}
+	return false
+}
+
+func exists(p string) bool {
+	_, err := os.Stat(p)
+	return err == nil
+}
+
+func TestKyNamespaceLifecycleAndIndependence(t *testing.T) {
+	root := t.TempDir()
+	kyFragment := filepath.Join(root, "config/ky/config.d/ky-tavily.yaml")
+	expect(t, run(t, root, "install", "ky@xy"), 0, "installed ky@xy skill at")
+	expect(t, run(t, root, "install", "ky", "--access-mode", "keyless"), 0, "installed ky skill")
+	if !exists(receipt(root, "ky@xy")) || !exists(receipt(root, "ky")) || !exists(xySkill(root)) {
+		t.Fatal("missing ky@xy or ky outputs")
+	}
+	xy, plain := read(t, xyFragment(root)), read(t, kyFragment)
+	if !strings.Contains(xy, "from_env: TAVILY_API_KEY") || strings.Contains(plain, "TAVILY_API_KEY") {
+		t.Fatalf("keyed/keyless per target:\n%s\n---\n%s", xy, plain)
+	}
+	if !strings.Contains(xy, filepath.Join(root, "data/ky-tavily/ky@xy/skills")) || !strings.Contains(plain, filepath.Join(root, "data/ky-tavily/ky/skills")) {
+		t.Fatalf("skill source path per target:\n%s\n---\n%s", xy, plain)
+	}
+	state(t, root, "ky@xy", "current")
+	if p, _ := doctorJSON(t, root, "--access-mode", "keyless"); p.target("ky") != "current" {
+		t.Fatalf("keyless ky not current: %+v", p)
+	}
+	kyBytes, kySkillBytes := plain, read(t, skill(root, "ky"))
+
+	expect(t, run(t, root, "uninstall", "ky@xy", "--json"), 0, `"harness":"ky@xy"`)
+	if exists(xyFragment(root)) || exists(xySkill(root)) || exists(receipt(root, "ky@xy")) {
+		t.Fatal("ky@xy output survived uninstall")
+	}
+	if read(t, kyFragment) != kyBytes || read(t, skill(root, "ky")) != kySkillBytes {
+		t.Fatal("uninstalling ky@xy changed ky")
+	}
+	expect(t, run(t, root, "uninstall", "ky"), 0, "uninstalled")
+}
+
+func TestKyAtKyIsKy(t *testing.T) {
+	root := t.TempDir()
+	expect(t, run(t, root, "install", "ky@ky", "--json"), 0, `"harness":"ky","dir"`)
+	if !exists(receipt(root, "ky")) || exists(receipt(root, "ky@ky")) || !exists(skill(root, "ky")) {
+		t.Fatal("ky@ky must be the ky target")
+	}
+	expect(t, run(t, root, "install", "ky"), 0, "already current")
+	expect(t, run(t, root, "uninstall", "ky@ky"), 0, "uninstalled ky skill")
+}
+
+func TestKyNamespaceInvalidTargets(t *testing.T) {
+	root := t.TempDir()
+	before := snapshot(t, root)
+	long := "ky@" + strings.Repeat("a", 65)
+	for _, bad := range []string{"ky@", "ky@.", "ky@a/b", `ky@a\b`, "ky@..", "ky@a/", "ky@KY", "ky@Xy", "ky@a:b", "ky@ ky", "ky@a\nb", "ky@-x", "ky@.x", "ky@ky-tavily", long} {
+		for _, verb := range []string{"install", "uninstall"} {
+			for _, extra := range [][]string{nil, {"--force"}} {
+				if verb == "uninstall" && extra != nil {
+					continue
+				}
+				expect(t, run(t, root, append([]string{verb, bad, "--json"}, extra...)...), 1, "validation.ky-namespace")
+			}
+		}
+	}
+	for _, bad := range []string{"pi@x", "foo@x", "kyx@xy", "xy"} {
+		expect(t, run(t, root, "install", bad), 1, "unknown harness")
+		expect(t, run(t, root, "uninstall", bad), 1, "unknown harness")
+	}
+	expect(t, run(t, root, "install", "--help"), 0, "ky@<namespace>")
+	expect(t, run(t, root, "uninstall"), 0, "ky@<namespace>")
+	sameSnapshot(t, before, snapshot(t, root))
+	// Boundary-valid names are accepted.
+	expect(t, run(t, root, "install", "ky@"+strings.Repeat("a", 64)), 0, "installed")
+	expect(t, run(t, root, "install", "ky@a.b_c-1"), 0, "installed")
+}
+
+func TestBareInstallConfiguredNamespaces(t *testing.T) {
+	root := t.TempDir()
+	write(t, filepath.Join(root, "config/ky-tavily/config.yaml"), "ky:\n  namespaces: [xy, ky, xy, zz]\n")
+	write(t, filepath.Join(root, "config/xy/keep"), "x")
+	r := run(t, root, "install", "--json")
+	expect(t, r, 0, `"harness":"ky@xy","status":"installed"`)
+	expect(t, r, 0, `"harness":"ky@zz","status":"skipped"`)
+	if strings.Count(r.stdout, `"harness":"ky",`) != 1 || strings.Contains(r.stdout, "ky@ky") || !exists(xyFragment(root)) {
+		t.Fatalf("bad bare install: %+v", r)
+	}
+	if exists(filepath.Join(root, "config/zz")) {
+		t.Fatal("skipped namespace was created")
+	}
+}
+
+func TestInvalidConfiguredNamespaces(t *testing.T) {
+	root := t.TempDir()
+	for _, body := range []string{"ky:\n  namespaces: [a/b]\n", "ky:\n  namespaces: xy\n", "ky:\n  namespaces: [1]\n", "ky: 3\n", "ky:\n  namespaces: [KY]\n", "ky: [unclosed\n"} {
+		write(t, filepath.Join(root, "config/ky-tavily/config.yaml"), body)
+		expect(t, run(t, root, "install", "--json"), 1, "validation.config-")
+		p, r := doctorJSON(t, root)
+		if r.exit != 1 || p.target("ky") == "" || p.target("pi") == "" || (!p.hasCode("validation.config-ky-namespaces") && !p.hasCode("validation.config-invalid")) {
+			t.Fatalf("doctor must report findings and still list ky, pi: %+v", r)
+		}
+	}
+	// Valid entries are still reported beside an invalid one.
+	write(t, filepath.Join(root, "config/ky-tavily/config.yaml"), "ky:\n  namespaces: [good, BAD]\n")
+	p, r := doctorJSON(t, root)
+	if r.exit != 1 || !p.hasCode("validation.config-ky-namespaces") || p.target("ky@good") != "missing" {
+		t.Fatalf("%+v", r)
+	}
+	// Named targets never read tool config.
+	expect(t, run(t, root, "install", "ky@xy"), 0, "installed")
+}
+
+func TestDoctorReceiptProblemsDoNotAbort(t *testing.T) {
+	root := t.TempDir()
+	expect(t, run(t, root, "install", "ky@xy"), 0, "installed")
+	installRoot := filepath.Join(root, "state/ky-tavily/install")
+	for _, name := range []string{"ky@a:b", "ky@ky", "ky@KY", "ky@ a"} {
+		if err := os.MkdirAll(filepath.Join(installRoot, name), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.Symlink(filepath.Join(installRoot, "ky@xy"), filepath.Join(installRoot, "ky@link")); err != nil {
+		t.Fatal(err)
+	}
+	write(t, filepath.Join(installRoot, "ky@file"), "x")
+	before := snapshot(t, root)
+	p, r := doctorJSON(t, root)
+	if r.exit != 1 || p.target("ky") == "" || p.target("pi") == "" || p.target("ky@xy") != "current" {
+		t.Fatalf("%+v", r)
+	}
+	names, links := 0, 0
+	for _, f := range p.Findings {
+		switch f.Code {
+		case "validation.ky-receipt-name":
+			names++
+		case "validation.ky-receipt-not-directory":
+			links++
+		}
+	}
+	if names != 4 || links != 2 {
+		t.Fatalf("names=%d links=%d: %+v", names, links, p.Findings)
+	}
+	for _, v := range p.Targets {
+		if strings.Contains(v.Harness, "link") || strings.Contains(v.Harness, "KY") {
+			t.Fatalf("bad entry reported as target: %+v", p.Targets)
+		}
+	}
+	sameSnapshot(t, before, snapshot(t, root))
+	expect(t, run(t, root, "doctor"), 1, "validation.ky-receipt-name")
+
+	// Listed namespaces whose receipt entry is a regular file or a symlink.
+	write(t, filepath.Join(root, "config/ky-tavily/config.yaml"), "ky:\n  namespaces: [zz, qq, good]\n")
+	write(t, filepath.Join(installRoot, "ky@zz"), "x")
+	if err := os.Symlink(filepath.Join(installRoot, "ky@xy"), filepath.Join(installRoot, "ky@qq")); err != nil {
+		t.Fatal(err)
+	}
+	before = snapshot(t, root)
+	p, r = doctorJSON(t, root)
+	if r.exit != 1 || p.target("ky") == "" || p.target("pi") == "" || p.target("ky@xy") != "current" || p.target("ky@good") != "missing" {
+		t.Fatalf("%+v", r)
+	}
+	if p.target("ky@zz") != "" || p.target("ky@qq") != "" || !p.hasCode("validation.ky-receipt-not-directory") {
+		t.Fatalf("listed non-directory receipts: %+v", p)
+	}
+	var msgs []string
+	for _, f := range p.Findings {
+		if f.Code == "validation.ky-receipt-not-directory" {
+			msgs = append(msgs, f.Message)
+		}
+	}
+	for _, n := range []string{"ky@zz", "ky@qq"} {
+		if !strings.Contains(strings.Join(msgs, "\n"), n) {
+			t.Fatalf("no finding for %s: %v", n, msgs)
+		}
+	}
+	sameSnapshot(t, before, snapshot(t, root))
+}
+
+func TestPendingOperationIndependence(t *testing.T) {
+	bin := recoveryBinary(t)
+	for _, pair := range [][2]string{{"ky@xy", "ky"}, {"ky", "ky@xy"}} {
+		stuck, other := pair[0], pair[1]
+		root := t.TempDir()
+		expect(t, runBinary(t, bin, root, []string{"BDS296_TEST_FAILURE=pending"}, "install", stuck), 3, "incomplete")
+		if !exists(filepath.Join(root, "state/ky-tavily/install", stuck, "pending.json")) {
+			t.Fatal("no pending.json for", stuck)
+		}
+		expect(t, runBinary(t, bin, root, nil, "install", other), 0, "installed")
+		expect(t, runBinary(t, bin, root, nil, "uninstall", other), 0, "uninstalled")
+		expect(t, runBinary(t, bin, root, nil, "install", stuck), 3, "pending install/uninstall")
+		expect(t, runBinary(t, bin, root, nil, "install", stuck, "--recover"), 0, "installed")
+	}
+}
+
+func TestDoctorListsReceiptNamespaceNotInConfig(t *testing.T) {
+	root := t.TempDir()
+	empty := snapshot(t, root)
+	r := run(t, root, "doctor", "--json")
+	if strings.Contains(r.stdout, "ky@") {
+		t.Fatalf("unexpected namespace target: %s", r.stdout)
+	}
+	sameSnapshot(t, empty, snapshot(t, root))
+	expect(t, run(t, root, "install", "ky@xy"), 0, "installed")
+	state(t, root, "ky@xy", "current")
+	write(t, filepath.Join(root, "config/ky-tavily/config.yaml"), "ky:\n  namespaces: [other]\n")
+	state(t, root, "ky@xy", "current")
+	state(t, root, "ky@other", "missing")
+	before := snapshot(t, root)
+	run(t, root, "doctor")
+	run(t, root, "doctor", "--json")
+	sameSnapshot(t, before, snapshot(t, root))
+	var payload struct{ Targets []struct{ Harness string } }
+	if err := json.Unmarshal([]byte(run(t, root, "doctor", "--json").stdout), &payload); err != nil {
+		t.Fatal(err)
+	}
+	var names []string
+	for _, v := range payload.Targets {
+		names = append(names, v.Harness)
+	}
+	if strings.Join(names, ",") != "ky,pi,ky@other,ky@xy" {
+		t.Fatalf("targets = %v", names)
+	}
+}
+
+func TestKyNamespaceForceAndRefusal(t *testing.T) {
+	root := t.TempDir()
+	write(t, xyFragment(root), "foreign fragment")
+	r := run(t, root, "install", "ky@xy")
+	expect(t, r, 3, "install ky@xy --force")
+	expect(t, run(t, root, "install", "ky@xy", "--force"), 0, "installed")
+	if strings.Contains(read(t, xyFragment(root)), "foreign") {
+		t.Fatal("force did not overwrite")
+	}
+}
+
+func TestKyNamespaceRecovery(t *testing.T) {
+	bin := recoveryBinary(t)
+	root := t.TempDir()
+	expect(t, runBinary(t, bin, root, []string{"BDS296_TEST_FAILURE=members"}, "install", "ky@xy"), 3, "incomplete")
+	expect(t, runBinary(t, bin, root, nil, "doctor", "--json"), 1, "incomplete-operation")
+	expect(t, runBinary(t, bin, root, nil, "install", "ky@xy"), 3, "pending install/uninstall")
+	expect(t, runBinary(t, bin, root, nil, "install", "ky@xy", "--recover"), 0, "installed")
+	expect(t, runBinary(t, bin, root, nil, "install", "ky@xy"), 0, "already current")
+	expect(t, runBinary(t, bin, root, []string{"BDS296_TEST_FAILURE=members"}, "uninstall", "ky@xy"), 3, "incomplete")
+	expect(t, runBinary(t, bin, root, nil, "uninstall", "ky@xy", "--recover"), 0, "uninstalled")
+	if exists(xySkill(root)) || exists(xyFragment(root)) {
+		t.Fatal("owned output survived")
+	}
+}

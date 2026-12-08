@@ -19,7 +19,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"slices"
 	"strings"
 
 	"github.com/spf13/cobra"
@@ -48,7 +47,7 @@ func Command(streams *iostreams.Streams, build buildinfo.Info, root *cobra.Comma
 		Short: "render and install ky-tavily's self-projection into an agent harness",
 		Long: "render and install ky-tavily's self-projection into an agent harness.\n\n" +
 			"With no harness name, ky-tavily install detects every harness available on this host and installs into each one, reporting a result per harness. Naming a harness installs (or reinstalls) only that one.\n\n" +
-			"Available harnesses: " + strings.Join(registry.Names, ", ") + ".\n\n" +
+			"Available harnesses: " + strings.Join(registry.Names, ", ") + ", and ky@<namespace> for another Ky-based application's config namespace (ky@ky is ky).\n\n" +
 			"Refuses hand-edited or unstamped content; --force may overwrite regular desired paths, never invalid ownership or symlinks. Current output is left untouched even with --force. Incomplete work requires explicit same-target --recover after inspection.",
 		Args: cobra.MaximumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
@@ -66,23 +65,17 @@ func Command(streams *iostreams.Streams, build buildinfo.Info, root *cobra.Comma
 			}
 
 			harnessName := args[0]
-			if !slices.Contains(registry.Names, harnessName) {
-				quoted := make([]string, len(registry.Names))
-				for i, name := range registry.Names {
-					quoted[i] = fmt.Sprintf("%q", name)
-				}
-				return kytavilyerr.New("validation.unknown-harness",
-					fmt.Sprintf("unknown harness %q — only %s is supported", harnessName, strings.Join(quoted, ", or ")))
+			h, err := registry.Resolve(harnessName, mode)
+			if err != nil {
+				return err
 			}
+			harnessName = h.Name
 
 			m, err := manifest.Build(root, build)
 			if err != nil {
 				return err
 			}
 
-			// harnessName was already validated against registry.Names
-			// above, so Lookup is guaranteed to find it here.
-			h, _ := registry.Lookup(harnessName, mode)
 			if h.Plan != nil {
 				dir, status, err := installPlan(h, m, force, recoverOperation, streams.Err)
 				if err != nil {
@@ -192,10 +185,14 @@ type harnessResultError struct {
 // returns install.findings-present (C2.5): its per-target findings are the
 // verdict, including successes that must not disappear behind one refusal.
 func installAll(streams *iostreams.Streams, flags cliflags.Flags, m manifest.Manifest, force bool, mode string) error {
-	results := make([]harnessResult, 0, len(registry.All))
+	targets, err := registry.Hosts(mode)
+	if err != nil {
+		return err
+	}
+	results := make([]harnessResult, 0, len(targets))
 	var refused []string
 
-	for _, h := range registry.Targets(mode) {
+	for _, h := range targets {
 		if !h.Available() {
 			results = append(results, harnessResult{Harness: h.Name, Status: "skipped", Reason: "not detected"})
 			continue

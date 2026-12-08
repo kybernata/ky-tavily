@@ -1,4 +1,12 @@
 # Shipped default tool config. The user override lives at
 # $XDG_CONFIG_HOME/ky-tavily/config.yaml and merges over this key-by-key.
-# No keys yet — verbs add their own as they earn tool-config scope.
-{}
+#
+# ky.namespaces: extra Ky config namespaces (Ky-based applications such as
+# xy) that a bare `ky-tavily install` also projects into, as target
+# ky@<namespace>, when <user config dir>/<namespace> exists. `doctor` reports
+# each listed namespace. `install ky@<namespace>` works without a listing.
+# One namespace covers every binary that shares it. "ky" itself is implied.
+#   ky:
+#     namespaces: [xy]
+ky:
+  namespaces: []

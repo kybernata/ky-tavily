@@ -11,10 +11,13 @@ package registry
 
 import (
 	"fmt"
+	"strings"
 
+	"github.com/kybernata/ky-tavily/internal/config"
 	"github.com/kybernata/ky-tavily/internal/harness"
 	"github.com/kybernata/ky-tavily/internal/harness/ky"
 	"github.com/kybernata/ky-tavily/internal/harness/pi"
+	"github.com/kybernata/ky-tavily/internal/kytavilyerr"
 	"github.com/kybernata/ky-tavily/internal/manifest"
 )
 
@@ -40,7 +43,7 @@ var All = Targets("keyed")
 // mode or credentials. Removal calls Plan(nil), which needs scope only.
 func Targets(mode string) []Harness {
 	return []Harness{
-		{Name: "ky", Available: ky.Available, Plan: func(m *manifest.Manifest) ([]harness.Component, error) { return ky.Plan(m, mode) }},
+		kyHarness(ky.DefaultNamespace, mode),
 		{Name: "pi", Available: pi.Available, Plan: func(m *manifest.Manifest) ([]harness.Component, error) { return pi.Plan(m, mode) }},
 	}
 }
@@ -82,4 +85,169 @@ func Lookup(name, mode string) (Harness, bool) {
 		}
 	}
 	return Harness{}, false
+}
+
+func kyHarness(ns, mode string) Harness {
+	return Harness{
+		Name:      ky.TargetName(ns),
+		Available: func() bool { return ky.Available(ns) },
+		Plan:      func(m *manifest.Manifest) ([]harness.Component, error) { return ky.Plan(m, mode, ns) },
+	}
+}
+
+// Resolve finds a harness by its one target name: a static row, or the
+// dynamic "ky@<namespace>" form. "ky@ky" is the same target as "ky".
+// A malformed namespace is a validation error; any other name is an unknown
+// harness, reported with the static list and the ky@<namespace> form.
+func Resolve(name, mode string) (Harness, error) {
+	if h, ok := Lookup(name, mode); ok {
+		return h, nil
+	}
+	if base, ns, found := strings.Cut(name, "@"); found && base == "ky" {
+		if err := ky.ValidNamespace(ns); err != nil {
+			return Harness{}, err
+		}
+		return kyHarness(ns, mode), nil
+	}
+	quoted := make([]string, len(Names))
+	for i, n := range Names {
+		quoted[i] = fmt.Sprintf("%q", n)
+	}
+	return Harness{}, kytavilyerr.New("validation.unknown-harness",
+		fmt.Sprintf("unknown harness %q — only %s, or ky@<namespace> is supported", name, strings.Join(quoted, ", or ")))
+}
+
+// Problem is one bad input found while enumerating targets. Install refuses
+// on it; doctor reports it as a failing finding and keeps going.
+type Problem struct {
+	Code    string
+	Message string
+}
+
+// Problem codes.
+const (
+	CodeConfigInvalid  = "validation.config-invalid"
+	CodeConfigKyNS     = "validation.config-ky-namespaces"
+	CodeReceiptName    = "validation.ky-receipt-name"
+	CodeReceiptNotADir = "validation.ky-receipt-not-directory"
+)
+
+// ConfiguredNamespaces reads tool-config key ky.namespaces: validated,
+// deduplicated, in listed order, with the default "ky" dropped. Bad input
+// yields problems; valid entries are still returned.
+func ConfiguredNamespaces() ([]string, []Problem) {
+	cfg, err := config.Load()
+	if err != nil {
+		return nil, []Problem{{CodeConfigInvalid, "tool config is unusable: " + err.Error()}}
+	}
+	bad := Problem{CodeConfigKyNS, "config key ky.namespaces must be a list of Ky namespace names"}
+	raw, ok := cfg["ky"]
+	if !ok || raw == nil {
+		return nil, nil
+	}
+	var section map[string]any
+	switch v := raw.(type) {
+	case config.Config:
+		section = v
+	case map[string]any:
+		section = v
+	default:
+		return nil, []Problem{bad}
+	}
+	list, ok := section["namespaces"]
+	if !ok || list == nil {
+		return nil, nil
+	}
+	items, ok := list.([]any)
+	if !ok {
+		return nil, []Problem{bad}
+	}
+	var out []string
+	var problems []Problem
+	seen := map[string]bool{ky.DefaultNamespace: true}
+	for _, item := range items {
+		ns, ok := item.(string)
+		if !ok {
+			problems = append(problems, Problem{CodeConfigKyNS, fmt.Sprintf("config key ky.namespaces: entry %v is not a string", item)})
+			continue
+		}
+		if err := ky.ValidNamespace(ns); err != nil {
+			problems = append(problems, Problem{CodeConfigKyNS, "config key ky.namespaces: " + err.Error()})
+			continue
+		}
+		if !seen[ns] {
+			seen[ns] = true
+			out = append(out, ns)
+		}
+	}
+	return out, problems
+}
+
+func problemError(p Problem) error { return kytavilyerr.New(p.Code, p.Message) }
+
+func withNamespaces(mode string, nss []string) []Harness {
+	hs := Targets(mode)
+	for _, ns := range nss {
+		hs = append(hs, kyHarness(ns, mode))
+	}
+	return hs
+}
+
+// Hosts is Targets plus one ky@<namespace> row per configured namespace.
+// Bad tool config is a validation error.
+func Hosts(mode string) ([]Harness, error) {
+	nss, problems := ConfiguredNamespaces()
+	if len(problems) > 0 {
+		return nil, problemError(problems[0])
+	}
+	return withNamespaces(mode, nss), nil
+}
+
+// DoctorTargets is Hosts plus every canonical ky@<namespace> with a receipt
+// directory, so an installed but unlisted namespace is never invisible. It
+// never fails on bad input: those are returned as problems. It only reads.
+func DoctorTargets(mode string) ([]Harness, []Problem, error) {
+	nss, problems := ConfiguredNamespaces()
+	entries, err := harness.ReceiptTargetNames()
+	if err != nil {
+		return nil, nil, err
+	}
+	// A configured namespace whose receipt entry is not a directory cannot be
+	// inspected safely; it is reported by the finding below, not as a target.
+	notDir := map[string]bool{}
+	for _, e := range entries {
+		if !e.Dir {
+			notDir[e.Name] = true
+		}
+	}
+	hs := Targets(mode)
+	have := map[string]bool{}
+	for _, h := range hs {
+		have[h.Name] = true
+	}
+	for _, ns := range nss {
+		if name := ky.TargetName(ns); !notDir[name] {
+			have[name] = true
+			hs = append(hs, kyHarness(ns, mode))
+		}
+	}
+	for _, e := range entries {
+		if !strings.HasPrefix(e.Name, "ky@") {
+			continue
+		}
+		ns := strings.TrimPrefix(e.Name, "ky@")
+		if ky.ValidNamespace(ns) != nil || ky.TargetName(ns) != e.Name {
+			problems = append(problems, Problem{CodeReceiptName, fmt.Sprintf("receipt entry %q under the install state root is not a valid canonical ky@<namespace> target; remove it manually", e.Name)})
+			continue
+		}
+		if !e.Dir {
+			problems = append(problems, Problem{CodeReceiptNotADir, fmt.Sprintf("receipt entry %q under the install state root is a symlink or not a directory; inspect and remove it manually", e.Name)})
+			continue
+		}
+		if !have[e.Name] {
+			have[e.Name] = true
+			hs = append(hs, kyHarness(ns, mode))
+		}
+	}
+	return hs, problems, nil
 }

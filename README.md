@@ -16,12 +16,14 @@ First put the binary at the intended stable bin/profile path. Then run that bina
 ```sh
 ky-tavily install                         # detected Ky/Pi targets, per-target outcomes
 ky-tavily install ky                      # explicit target, even before first native run
+ky-tavily install ky@xy                   # another Ky-based application's namespace (xy)
 ky-tavily install pi --access-mode keyless # explicit keyless projection
 ky-tavily doctor --access-mode keyless
 ky-tavily uninstall ky
+ky-tavily uninstall ky@xy
 ```
 
-Installation makes no provider calls and needs no credentials. Ky detection uses `$XDG_CONFIG_HOME/ky` (default `~/.config/ky`); Pi uses `~/.pi`. Named installation does not require detection. The installer preserves the invoked executable/profile symlink path, not its version-specific resolved target. Do not project an invocation path you will delete.
+Installation makes no provider calls and needs no credentials. Ky detection uses `$XDG_CONFIG_HOME/ky` (default `~/.config/ky`); Pi uses `~/.pi`; `ky@<namespace>` uses `<user config dir>/<namespace>` and bare install includes only namespaces listed in `ky.namespaces` (below). Named installation does not require detection. The installer preserves the invoked executable/profile symlink path, not its version-specific resolved target. Do not project an invocation path you will delete.
 
 ## Search and MCP
 
@@ -45,6 +47,15 @@ Global flags: `--json` selects success/error envelopes for administrative comman
 ## Projection ownership and repair
 
 Ky gets exactly one **direct** `$XDG_CONFIG_HOME/ky/config.d/ky-tavily.yaml` fragment plus an exclusive materialized skill tree under `$XDG_DATA_HOME/ky-tavily/ky/skills`. The fragment configures `mcp.servers.tavily.connection` with this binary and `[mcp, --access-mode, keyed|keyless]`; only keyed mode has a `from_env` mapping. The research skill uses Ky's namespaced Tavily MCP tool, not its built-in filesystem search. No extra official Tavily MCP endpoint or hooks are needed. Main `config.yaml` remains untouched and wins, including explicit server/skill disables.
+
+**Ky namespaces.** Other Ky-based applications read only their own `<user config dir>/<namespace>/config.d/`. Target `ky@<namespace>` (for example `ky@xy`) writes `$XDG_CONFIG_HOME/<namespace>/config.d/ky-tavily.yaml`, a private skill tree at `$XDG_DATA_HOME/ky-tavily/ky@<namespace>/skills` that the fragment points at, and a receipt at `install/ky@<namespace>/`. Bare `ky` is namespace `ky` with the paths above, and `ky@ky` is the same target. A namespace must match `[a-z0-9][a-z0-9._-]*`, be 1 to 64 bytes and not be `ky-tavily`; anything else is refused with `validation.ky-namespace` (exit 1). This is intentionally narrower than Ky's own one-path-component rule: lowercase-only means two spellings can never name one directory on a case-insensitive filesystem (otherwise `ky@KY` would share `ky`'s fragment under a different receipt), and the charset excludes `:`, whitespace and a leading `-` or `.`. One namespace covers both binaries of a pair (for example `xy` and `xyl`), because they share the config namespace. A non-default variant ConfigHome is not supported. Access mode is chosen per invocation (`--access-mode`) and per target, and targets are independent: uninstalling one leaves the others. Named `install`/`uninstall`/`--force`/`--recover` need no configuration. To have bare `install` include a namespace when its config directory exists, list it in `$XDG_CONFIG_HOME/ky-tavily/config.yaml`:
+
+```yaml
+ky:
+  namespaces: [xy]
+```
+
+`doctor` reports `ky`, `pi`, each listed namespace, and every `ky@<namespace>` that has a receipt, so an installed but unlisted namespace stays visible. Doctor is read-only and never aborts on one bad input: it reports a failing finding (exit 1) and still reports every valid target. Findings: `validation.config-ky-namespaces` (invalid `ky.namespaces` entry), `validation.config-invalid` (malformed tool `config.yaml`), `validation.ky-receipt-name` (a `ky@...` receipt directory with an invalid or non-canonical name, such as `ky@KY` or `ky@ky`) and `validation.ky-receipt-not-directory` (a `ky@...` receipt entry that is a symlink or not a directory). Bare `install` refuses bad tool config with a validation error (exit 1).
 
 Pi gets `~/.pi/agent/skills/researching-with-tavily/SKILL.md`, using its existing bash tool and the generated CLI reference. No extension, account or transport shim. Projection evidence is not a live Pi-account trial.
 

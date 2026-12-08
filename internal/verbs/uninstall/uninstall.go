@@ -7,7 +7,6 @@ package uninstall
 import (
 	"encoding/json"
 	"fmt"
-	"slices"
 	"strings"
 
 	"github.com/spf13/cobra"
@@ -27,33 +26,26 @@ func Command(streams *iostreams.Streams) *cobra.Command {
 		Use:   "uninstall <harness>",
 		Short: "remove a previously installed harness self-projection",
 		Long: "remove a previously installed harness self-projection.\n\n" +
-			"Available harnesses: " + strings.Join(registry.Names, ", ") + ".",
+			"Available harnesses: " + strings.Join(registry.Names, ", ") + ", and ky@<namespace> for another Ky-based application's config namespace (ky@ky is ky).",
 		Args: cobra.MaximumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if len(args) == 0 {
 				if recoverOperation {
 					return kytavilyerr.New("validation.recovery-target-required", "--recover requires an explicit harness target")
 				}
-				_, err := fmt.Fprintf(streams.Out, "available harnesses: %s\nusage: ky-tavily uninstall <harness>\n", strings.Join(registry.Names, ", "))
+				_, err := fmt.Fprintf(streams.Out, "available harnesses: %s, and ky@<namespace>\nusage: ky-tavily uninstall <harness>\n", strings.Join(registry.Names, ", "))
 				return err
 			}
 			harnessName := args[0]
-			if !slices.Contains(registry.Names, harnessName) {
-				quoted := make([]string, len(registry.Names))
-				for i, name := range registry.Names {
-					quoted[i] = fmt.Sprintf("%q", name)
-				}
-				return kytavilyerr.New("validation.unknown-harness",
-					fmt.Sprintf("unknown harness %q — only %s is supported", harnessName, strings.Join(quoted, ", or ")))
+			h, err := registry.Resolve(harnessName, "keyed")
+			if err != nil {
+				return err
 			}
+			harnessName = h.Name
 
 			flags := cliflags.FromContext(cmd.Context())
 
-			// harnessName was already validated against registry.Names
-			// above, so Lookup is guaranteed to find it here.
-			h, _ := registry.Lookup(harnessName, "keyed")
 			var dir string
-			var err error
 			if h.Plan != nil {
 				dir, err = uninstallPlan(h, recoverOperation)
 			} else if recoverOperation {

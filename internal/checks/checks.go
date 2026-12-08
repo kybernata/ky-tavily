@@ -87,9 +87,16 @@ func HarnessTargets(root *cobra.Command, build buildinfo.Info, mode string) ([]F
 	}
 
 	var findings []Finding
-	targets := make([]TargetState, 0, len(registry.All))
+	hosts, problems, err := registry.DoctorTargets(mode)
+	if err != nil {
+		return nil, nil, err
+	}
+	for _, p := range problems {
+		findings = append(findings, Finding{Code: p.Code, Message: p.Message})
+	}
+	targets := make([]TargetState, 0, len(hosts))
 
-	for _, h := range registry.Targets(mode) {
+	for _, h := range hosts {
 		if h.Plan != nil {
 			components, err := h.Plan(&m)
 			if err != nil {

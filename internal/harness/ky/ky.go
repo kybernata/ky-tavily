@@ -1,4 +1,4 @@
-// Package ky describes Ky's direct shared config fragment and private skill tree.
+// Package ky describes a Ky namespace's direct shared config fragment and private skill tree.
 package ky
 
 import (
@@ -10,22 +10,57 @@ import (
 
 	"github.com/kybernata/ky-tavily/internal/harness"
 	"github.com/kybernata/ky-tavily/internal/harness/research"
+	"github.com/kybernata/ky-tavily/internal/kytavilyerr"
 	"github.com/kybernata/ky-tavily/internal/manifest"
 	"github.com/kybernata/ky-tavily/internal/surface"
 )
 
-// Available follows Ky's config-root detection, not a requirement to run it first.
-func Available() bool {
+// DefaultNamespace is the Ky config namespace the bare "ky" target names.
+const DefaultNamespace = "ky"
+
+// ValidNamespace is deliberately narrower than Ky's asset.New (one path
+// component): lowercase only, so two spellings can never name one directory on
+// a case-insensitive filesystem; no ':', whitespace or leading '-' or '.'; at
+// most 64 bytes; and never ky-tavily, this tool's own config directory.
+func ValidNamespace(ns string) error {
+	ok := len(ns) >= 1 && len(ns) <= 64 && ns != "ky-tavily"
+	for i := 0; ok && i < len(ns); i++ {
+		c := ns[i]
+		switch {
+		case c >= 'a' && c <= 'z', c >= '0' && c <= '9':
+		case i > 0 && (c == '.' || c == '_' || c == '-'):
+		default:
+			ok = false
+		}
+	}
+	if !ok {
+		return kytavilyerr.New("validation.ky-namespace", fmt.Sprintf("invalid Ky namespace %q — must match [a-z0-9][a-z0-9._-]*, be 1 to 64 bytes, and not be ky-tavily", ns))
+	}
+	return nil
+}
+
+// TargetName is the one name for a namespace's target: "ky" for the default
+// namespace, "ky@<namespace>" otherwise.
+func TargetName(ns string) string {
+	if ns == DefaultNamespace {
+		return "ky"
+	}
+	return "ky@" + ns
+}
+
+// Available follows Ky's config-root detection for a namespace, not a
+// requirement to run it first.
+func Available(ns string) bool {
 	p, err := os.UserConfigDir()
 	if err != nil {
 		return false
 	}
-	i, err := os.Stat(filepath.Join(p, "ky"))
+	i, err := os.Stat(filepath.Join(p, ns))
 	return err == nil && i.IsDir()
 }
 
 // Plan resolves compiled scope; nil skips rendering assets and launch settings.
-func Plan(m *manifest.Manifest, mode string) ([]harness.Component, error) {
+func Plan(m *manifest.Manifest, mode, ns string) ([]harness.Component, error) {
 	config, err := os.UserConfigDir()
 	if err != nil {
 		return nil, err
@@ -38,9 +73,9 @@ func Plan(m *manifest.Manifest, mode string) ([]harness.Component, error) {
 		}
 		data = filepath.Join(home, ".local", "share")
 	}
-	skills := filepath.Join(data, "ky-tavily", "ky", "skills")
+	skills := filepath.Join(data, "ky-tavily", TargetName(ns), "skills")
 	plan := []harness.Component{
-		{ID: "config", Kind: harness.Files, Root: filepath.Join(config, "ky", "config.d"), Allowed: []string{"ky-tavily.yaml"}},
+		{ID: "config", Kind: harness.Files, Root: filepath.Join(config, ns, "config.d"), Allowed: []string{"ky-tavily.yaml"}},
 		{ID: "skills", Kind: harness.Tree, Root: skills},
 	}
 	if m == nil {

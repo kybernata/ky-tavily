@@ -86,24 +86,60 @@ type Target struct {
 	Dir        string
 }
 
+func installStateRoot() (string, error) {
+	state := os.Getenv("XDG_STATE_HOME")
+	if state == "" {
+		home, err := os.UserHomeDir()
+		if err != nil {
+			return "", err
+		}
+		state = filepath.Join(home, ".local", "state")
+	}
+	if !filepath.IsAbs(state) {
+		return "", scopeError(state, "XDG_STATE_HOME must be absolute")
+	}
+	return filepath.Join(state, "ky-tavily", "install"), nil
+}
+
+// ReceiptEntry is one entry under the install state root; Dir is false for a
+// symlink or any non-directory.
+type ReceiptEntry struct {
+	Name string
+	Dir  bool
+}
+
+// ReceiptTargetNames lists the entries under the install state root,
+// read-only; a missing root yields none.
+func ReceiptTargetNames() ([]ReceiptEntry, error) {
+	root, err := installStateRoot()
+	if err != nil {
+		return nil, err
+	}
+	entries, err := os.ReadDir(root)
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	var names []ReceiptEntry
+	for _, e := range entries {
+		names = append(names, ReceiptEntry{Name: e.Name(), Dir: e.IsDir()})
+	}
+	return names, nil
+}
+
 // NewTarget resolves private XDG state and rejects ambiguous destinations
 // before inspection or mutation. It performs no writes.
 func NewTarget(name string, components []Component) (*Target, error) {
 	if !memberPath(name) || strings.Contains(name, "/") || len(components) == 0 {
 		return nil, scopeError(name, "invalid target name or empty plan")
 	}
-	state := os.Getenv("XDG_STATE_HOME")
-	if state == "" {
-		home, err := os.UserHomeDir()
-		if err != nil {
-			return nil, err
-		}
-		state = filepath.Join(home, ".local", "state")
+	root, err := installStateRoot()
+	if err != nil {
+		return nil, err
 	}
-	if !filepath.IsAbs(state) {
-		return nil, scopeError(state, "XDG_STATE_HOME must be absolute")
-	}
-	t := &Target{Name: name, Components: components, Dir: filepath.Join(state, "ky-tavily", "install", name)}
+	t := &Target{Name: name, Components: components, Dir: filepath.Join(root, name)}
 	ids := map[string]bool{}
 	var destinations []string
 	for _, c := range components {
