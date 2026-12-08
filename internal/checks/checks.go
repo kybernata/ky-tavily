@@ -11,6 +11,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/kybernata/ky-tavily/internal/buildinfo"
+	"github.com/kybernata/ky-tavily/internal/discovery"
 	"github.com/kybernata/ky-tavily/internal/harness"
 	"github.com/kybernata/ky-tavily/internal/harness/registry"
 	"github.com/kybernata/ky-tavily/internal/manifest"
@@ -197,4 +198,24 @@ func driftFinding(harnessName, dir string, state harness.State) Finding {
 		Code:    driftFindingCodes[state],
 		Message: fmt.Sprintf("found: %s — %s", harness.Risk(harnessName, dir, state), harness.ForceRemedy(harnessName, state)),
 	}
+}
+
+// DiscoveryFindings suggests Ky-based namespaces seen on this host (advisory
+// only). The registry and runtime descriptors are always read; the binary
+// probe, which executes other programs, runs only when probe is set. opts
+// supplies the probe's runner, build-info reader and diagnostics.
+func DiscoveryFindings(probe bool, opts discovery.ProbeOptions) ([]Finding, error) {
+	known, err := registry.KnownKyNamespaces()
+	if err != nil {
+		return nil, err
+	}
+	rs := []discovery.Result{discovery.ReadRegistry(), discovery.ReadRuntime()}
+	if probe {
+		rs = append(rs, discovery.Probe(opts))
+	}
+	var out []Finding
+	for _, f := range discovery.Findings(discovery.Merge(rs...), known) {
+		out = append(out, Finding{Code: f.Code, Message: f.Message})
+	}
+	return out, nil
 }

@@ -251,3 +251,23 @@ func DoctorTargets(mode string) ([]Harness, []Problem, error) {
 	}
 	return hs, problems, nil
 }
+
+// KnownKyNamespaces is every namespace ky-tavily already knows: listed in
+// ky.namespaces or holding a ky@<namespace> receipt entry. Read-only.
+func KnownKyNamespaces() (map[string]bool, error) {
+	known := map[string]bool{}
+	nss, _ := ConfiguredNamespaces()
+	for _, ns := range nss {
+		known[ns] = true
+	}
+	entries, err := harness.ReceiptTargetNames()
+	if err != nil {
+		return nil, err
+	}
+	for _, e := range entries {
+		if ns, ok := strings.CutPrefix(e.Name, "ky@"); ok {
+			known[ns] = true
+		}
+	}
+	return known, nil
+}

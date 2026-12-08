@@ -15,6 +15,7 @@ import (
 	"github.com/kybernata/ky-tavily/internal/buildinfo"
 	"github.com/kybernata/ky-tavily/internal/checks"
 	"github.com/kybernata/ky-tavily/internal/cliflags"
+	"github.com/kybernata/ky-tavily/internal/discovery"
 	"github.com/kybernata/ky-tavily/internal/iostreams"
 	"github.com/kybernata/ky-tavily/internal/surface"
 )
@@ -27,6 +28,7 @@ import "github.com/kybernata/ky-tavily/internal/kytavilyerr"
 // manifest every verb ultimately registered on it.
 func Command(streams *iostreams.Streams, build buildinfo.Info, root *cobra.Command) *cobra.Command {
 	var mode string
+	var probe bool
 	cmd := &cobra.Command{
 		Use:   "doctor",
 		Short: "diagnose this host's ky-tavily installation",
@@ -43,6 +45,15 @@ func Command(streams *iostreams.Streams, build buildinfo.Info, root *cobra.Comma
 			if err != nil {
 				return err
 			}
+			opts := discovery.DefaultProbeOptions()
+			if flags.Verbose {
+				opts.Logf = func(format string, args ...any) { _, _ = fmt.Fprintf(streams.Err, format+"\n", args...) }
+			}
+			advice, err := checks.DiscoveryFindings(probe, opts)
+			if err != nil {
+				return err
+			}
+			findings = append(findings, advice...)
 
 			if flags.JSON {
 				out := findings
@@ -84,6 +95,7 @@ func Command(streams *iostreams.Streams, build buildinfo.Info, root *cobra.Comma
 			return findingsError(findings)
 		},
 	}
+	cmd.Flags().BoolVar(&probe, "probe-binaries", false, "also run `paths --json` on Ky-based binaries found in absolute PATH entries (executes other programs; off by default)")
 	cmd.Flags().StringVar(&mode, "access-mode", "keyed", "compare with keyed or explicit keyless projection")
 	surface.Annotate(cmd, surface.Plumbing)
 	return cmd

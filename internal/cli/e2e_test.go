@@ -37,7 +37,7 @@ type result struct {
 func envFor(root string, extra ...string) []string {
 	// HOME and all XDG roots are isolated, including fallback paths. No
 	// target-specific production environment override or real credential needed.
-	env := append(os.Environ(), "HOME="+root+"/home", "XDG_CONFIG_HOME="+root+"/config", "XDG_DATA_HOME="+root+"/data", "XDG_STATE_HOME="+root+"/state", "TAVILY_API_KEY=")
+	env := append(os.Environ(), "HOME="+root+"/home", "XDG_CONFIG_HOME="+root+"/config", "XDG_DATA_HOME="+root+"/data", "XDG_STATE_HOME="+root+"/state", "XDG_RUNTIME_DIR="+root+"/runtime", "TMPDIR="+root+"/tmp", "TAVILY_API_KEY=")
 	return append(env, extra...)
 }
 
