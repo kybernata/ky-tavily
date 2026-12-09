@@ -1,5 +1,7 @@
 # BDS-296 — Toolsmith adoption
 
+> Superseded: the release, visibility and private-distribution statements below predate the 2026-12 release-tracks decision (repository public, stable and unstable binary tracks; see ../tooling.md).
+
 Design of record: Linear BDS-296 (explicitly started by Beau), the planning project's `docs/exploration-charter.md`, and the [Toolsmith assessment, stages 5–6](https://ampcode.com/artifacts/ky-tavily-toolsmith-assessment-a06d0038-4a00-49db-ab2c-125e732de771). This record implements that direction; it is not release authorization.
 
 **Status:** Independent round 3 CLEAR, after two changes-requested outcomes. Beau's post-clear procedure authorized normal integration into the existing private repository's main branch. Beau subsequently selected MIT for the product; the narrow license follow-up independently cleared with no findings, authorizing normal private main integration. No release, daily installation or visibility change is authorized. Earlier local-only statements below describe their historical review checkpoints.

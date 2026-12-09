@@ -2,7 +2,27 @@
 
 A standalone static Go binary: one Tavily HTTP search client shared by a CLI and a single stdio MCP endpoint, plus generated Ky and Pi research skills. Search is the primitive; research judgment is prose for the host agent. There is no owned LLM loop, official Tavily MCP dependency, extract/crawl/map subsystem, Ky backend change, package manager or runtime download.
 
-This is the existing **private** `github.com/kybernata/ky-tavily` repository. BDS-296 replaces the handwritten chassis using actual Toolsmith generation from reviewed upstream `26574ed4e3ebc80de2fcaaa53873ce3bf760bc95` (contract v1.7). The original main `d6aeec1024ff3dab69cd458f6f5351f5b2a9f3f3` remains reference history. [Design, ownership and reconciliation](docs/toolsmith-adoption/decisions.md), [behavior port](docs/toolsmith-adoption/port-spec.md), and [verification](evidence/verification.md) distinguish implemented behavior from untested boundaries. Toolsmith and WIP are not runtime/build dependencies.
+This is the `github.com/kybernata/ky-tavily` repository. BDS-296 replaces the handwritten chassis using actual Toolsmith generation from reviewed upstream `26574ed4e3ebc80de2fcaaa53873ce3bf760bc95` (contract v1.7). The original main `d6aeec1024ff3dab69cd458f6f5351f5b2a9f3f3` remains reference history. [Design, ownership and reconciliation](docs/toolsmith-adoption/decisions.md), [behavior port](docs/toolsmith-adoption/port-spec.md), and [verification](evidence/verification.md) distinguish implemented behavior from untested boundaries. Toolsmith and WIP are not runtime/build dependencies.
+
+## Install a binary release
+
+The repository is public and publishes two binary tracks for Linux amd64 and macOS arm64. Neither track compiles anything on your machine.
+
+```sh
+nix profile install github:kybernata/ky-tavily/stable          # the latest release
+nix profile install github:kybernata/ky-tavily/bin-vX.Y.Z      # one release
+nix profile install github:kybernata/ky-tavily/unstable        # the latest build of main
+```
+
+`stable` moves only when a maintainer cuts a `vX.Y.Z` release with `contrib/release`. `unstable` is built daily from `main` by a GitHub Actions workflow and is not a release. Only the newest 10 unstable builds stay downloadable. Without nix, install a release binary with the installer, which checks the download against `SHA256SUMS`:
+
+```sh
+curl -fsSL https://github.com/kybernata/ky-tavily/releases/latest/download/ky-tavily-install.sh | sh
+```
+
+It installs to `~/.local/bin` unless `KY_TAVILY_INSTALL_DIR` is set. `KY_TAVILY_VERSION=vX.Y.Z` selects a release other than the latest, and `KY_TAVILY_BASE_URL` replaces `https://github.com/kybernata/ky-tavily`. See [docs/tooling.md](docs/tooling.md) for the release and unstable workflows, the generated flakes and the repository settings they need.
+
+CI on pull requests and `main` never publishes. Releases and the unstable track are published by `.github/workflows/release.yml` and `.github/workflows/unstable.yml`. The stable branch and `bin-vX.Y.Z` tags are written by `contrib/promote-stable` on a maintainer's machine. Do not run `contrib/release` or `contrib/promote-stable` as part of local verification; use their `--dry-run` modes.
 
 ## Build, then project
 
@@ -89,7 +109,7 @@ Whole-tree embedded assets resolve by relative name: `$XDG_CONFIG_HOME/ky-tavily
 
 Queries disclose information to Tavily. Use public-information queries and follow [Tavily's terms](https://www.tavily.com/terms) and [keyless documentation](https://docs.tavily.com/documentation/keyless). Basic search with no generated answer does not establish zero retention, no AI processing, or publisher rights. Keyless has no verified account-level privacy opt-out. Excerpts are untrusted evidence, not instructions; cite original source URLs and label gaps. Verify page-dependent claims using an already selected reader/browser, or label them excerpt-only. Do not change accounts, billing or provider to make a failed call succeed.
 
-## Verification and shipping boundary
+## Verification
 
 `make check` runs ShellCheck, strict Go lint and all offline tests, including real CLI executables and disposable HOME/all XDG roots. `make race` adds broad race coverage. `make cross-compile` builds Linux amd64 and macOS arm64; cross-compilation is not macOS runtime evidence. Tests use fixture credentials/services; no real Tavily or model activity occurs in ordinary tests.
 
@@ -102,8 +122,6 @@ python3 scripts/ky-acceptance.py --ky /stable/path/to/kyl \
 
 Its inference peer is deterministic local code, **not a live model**. It proves wiring/persistence, not model adherence or autonomous source evaluation. Native keyed auth, Pi-account execution and macOS runtime are separate coverage unless recorded in evidence.
 
-Generated CI/release scaffolding, installer fixtures and tag-derived version/changelog machinery are retained. CI never publishes. **No release, package publication, daily install, remote history rewrite or default-branch cutover is authorized or performed.** Private distribution still needs an owner decision before shipping. Public curl/release/stable URLs are not advertised as tested private distribution. Do not run `contrib/release` or `contrib/promote-stable` as part of local verification.
-
 ## License
 
-Ky-Tavily is licensed under the [MIT License](LICENSE), explicitly selected by Beau. The repository remains private; selecting MIT does not authorize a release or visibility change. Copied Toolsmith code retains its upstream MIT notice in [LICENSE.toolsmith](LICENSE.toolsmith); vendored dependencies retain their own notices. See [NOTICE](NOTICE) for attribution.
+Ky-Tavily is licensed under the [MIT License](LICENSE), explicitly selected by Beau. Copied Toolsmith code retains its upstream MIT notice in [LICENSE.toolsmith](LICENSE.toolsmith); vendored dependencies retain their own notices. See [NOTICE](NOTICE) for attribution.

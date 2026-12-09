@@ -5,5 +5,5 @@ Those upstream portions remain covered by the MIT notice in LICENSE.toolsmith.
 Vendored dependencies retain their own notices under vendor/.
 
 The Ky-Tavily application is licensed under the MIT license in LICENSE,
-as explicitly selected by Beau. This does not authorize a release or change
-repository visibility; private distribution remains a pre-shipping decision.
+as explicitly selected by Beau. The repository is public, and its release
+tracks (stable and unstable binaries) are documented in docs/tooling.md.
