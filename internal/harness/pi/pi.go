@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 
+	"github.com/kybernata/ky-tavily/internal/basedir"
 	"github.com/kybernata/ky-tavily/internal/harness"
 	"github.com/kybernata/ky-tavily/internal/harness/research"
 	"github.com/kybernata/ky-tavily/internal/manifest"
@@ -21,8 +22,9 @@ func Available() bool {
 }
 
 // Plan uses generic private receipts/recovery for the exclusive skill tree too.
+// HOME is resolved (basedir); ~/.pi and below must be real directories.
 func Plan(m *manifest.Manifest, mode string) ([]harness.Component, error) {
-	home, err := os.UserHomeDir()
+	home, err := basedir.Home()
 	if err != nil {
 		return nil, err
 	}

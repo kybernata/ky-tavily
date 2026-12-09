@@ -2,12 +2,12 @@ package discovery
 
 import (
 	"fmt"
-	"os"
 	"path/filepath"
 	"slices"
 	"sort"
 	"strings"
 
+	"github.com/kybernata/ky-tavily/internal/basedir"
 	"github.com/kybernata/ky-tavily/internal/harness/ky"
 )
 
@@ -49,7 +49,9 @@ func Findings(r Result, known map[string]bool) []Finding {
 		names = append(names, n)
 	}
 	sort.Strings(names)
-	cfgHome, cfgErr := os.UserConfigDir()
+	// ky-tavily writes below the resolved config base; an observed config_d
+	// matches when it names the same folder before or after resolving.
+	cfgHome, cfgErr := basedir.Config()
 	for _, ns := range names {
 		obs := byName[ns]
 		sources := sourceList(obs)
@@ -83,7 +85,7 @@ func Findings(r Result, known map[string]bool) []Finding {
 			want := filepath.Join(cfgHome, ns, "config.d")
 			var differs []string
 			for _, o := range obs {
-				if o.ConfigD != "" && filepath.Clean(o.ConfigD) != want {
+				if o.ConfigD != "" && filepath.Clean(o.ConfigD) != want && basedir.Resolve(o.ConfigD) != want {
 					differs = append(differs, fmt.Sprintf("%s says %s", o.Source, o.ConfigD))
 				}
 			}

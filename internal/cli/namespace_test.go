@@ -6,6 +6,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 )
@@ -358,6 +359,24 @@ func TestBareInstallReceiptNotDirectory(t *testing.T) {
 	}
 }
 
+// symlinkReason matches the symlink refusal's reason, raw or JSON-escaped,
+// for a symlinked ancestor below the base or a symlinked destination.
+var symlinkReason = regexp.MustCompile(`symlink to \\?"[^"]*?\\?"; (` + regexp.QuoteMeta(ancestorRemedy) + `|` + regexp.QuoteMeta(destinationRemedy) + `)`)
+
+// sameButReason checks that the symlink refusal carries the remedy and is
+// otherwise identical to the regular-file refusal at the same path.
+func sameButReason(t *testing.T, label string, file, symlink result) {
+	t.Helper()
+	if !symlinkReason.MatchString(symlink.stdout + symlink.stderr) {
+		t.Fatalf("%s: symlink refusal has no remedy:\n%+v", label, symlink)
+	}
+	norm := func(s string) string { return symlinkReason.ReplaceAllString(s, "symlink or non-directory ancestor") }
+	symlink.stdout, symlink.stderr = norm(symlink.stdout), norm(symlink.stderr)
+	if file != symlink {
+		t.Fatalf("%s: file and symlink differ:\n%+v\n%+v", label, file, symlink)
+	}
+}
+
 // placeNonDirectory puts a regular file or a symlink to an outside directory
 // at p, replacing what is there.
 func placeNonDirectory(t *testing.T, p, kind string) {
@@ -379,6 +398,7 @@ func placeNonDirectory(t *testing.T, p, kind string) {
 
 // A regular file where a component-root ancestor directory belongs is a
 // read-only doctor finding, exactly as a symlink there is, never an abort.
+// Only the reason differs: a symlink names its target and the remedy.
 func TestDoctorComponentAncestorNotDirectory(t *testing.T) {
 	for _, c := range []struct{ target, other, rel string }{
 		{"ky", "pi", "config/ky"},
@@ -405,16 +425,14 @@ func TestDoctorComponentAncestorNotDirectory(t *testing.T) {
 					t.Fatalf("%s: %+v", kind, r)
 				}
 			}
-			if outputs["file"] != outputs["symlink"] {
-				t.Fatalf("file and symlink differ:\n%+v\n%+v", outputs["file"], outputs["symlink"])
-			}
+			sameButReason(t, c.rel, outputs["file"], outputs["symlink"])
 		})
 	}
 }
 
 // Named install and uninstall refuse a regular file at a destination
-// ancestor exactly as they refuse a symlink there, and write nothing: no
-// destination, and no install state directory or lock.
+// ancestor exactly as they refuse a symlink there (only the reason differs),
+// and write nothing: no destination, and no install state directory or lock.
 func TestNamedComponentAncestorNotDirectory(t *testing.T) {
 	for _, c := range []struct{ target, rel string }{
 		{"ky", "config/ky"},
@@ -449,9 +467,7 @@ func TestNamedComponentAncestorNotDirectory(t *testing.T) {
 					sameSnapshot(t, before, snapshot(t, root))
 					outputs[kind] = r
 				}
-				if outputs["file"] != outputs["symlink"] {
-					t.Fatalf("%v: file and symlink differ:\n%+v\n%+v", args, outputs["file"], outputs["symlink"])
-				}
+				sameButReason(t, strings.Join(args, " "), outputs["file"], outputs["symlink"])
 			}
 		})
 	}
@@ -576,9 +592,10 @@ func TestDoctorInstallStateRootUnusable(t *testing.T) {
 			case "state-file":
 				move(filepath.Join(root, "state/ky-tavily"))
 				write(t, filepath.Join(root, "state/ky-tavily"), "x")
-			case "state-symlink": // a symlinked ancestor of the root
-				move(filepath.Join(root, "state"))
-				link(elsewhere, filepath.Join(root, "state"))
+			case "state-symlink": // a symlinked ancestor of the root below the
+				// state base; a symlinked base itself is resolved and trusted
+				move(filepath.Join(root, "state/ky-tavily"))
+				link(elsewhere, filepath.Join(root, "state/ky-tavily"))
 			}
 			// Other checks still run: a config problem and a discovery advisory.
 			write(t, filepath.Join(root, "config/ky-tavily/config.yaml"), "ky:\n  namespaces: [xy, BAD]\n")

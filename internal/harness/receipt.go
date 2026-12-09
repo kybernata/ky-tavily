@@ -114,7 +114,7 @@ func receiptFiles(r Receipt, id string) map[string]string {
 }
 
 func componentSums(c Component, old map[string]string) (map[string]string, error) {
-	if err := safePath(c.Root); err != nil {
+	if err := safeDir(c.Root); err != nil {
 		return nil, err
 	}
 	paths := map[string]string{}

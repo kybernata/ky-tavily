@@ -11,6 +11,7 @@ import (
 	"strings"
 	"syscall"
 
+	"github.com/kybernata/ky-tavily/internal/basedir"
 	"github.com/kybernata/ky-tavily/internal/kytavilyerr"
 	"github.com/kybernata/ky-tavily/internal/manifest"
 )
@@ -87,14 +88,13 @@ type Target struct {
 	Dir        string
 }
 
+// installStateRoot is below the resolved state base (basedir), so a
+// symlinked HOME or XDG_STATE_HOME is trusted and everything below stays
+// strict.
 func installStateRoot() (string, error) {
-	state := os.Getenv("XDG_STATE_HOME")
-	if state == "" {
-		home, err := os.UserHomeDir()
-		if err != nil {
-			return "", err
-		}
-		state = filepath.Join(home, ".local", "state")
+	state, err := basedir.State()
+	if err != nil {
+		return "", err
 	}
 	if !filepath.IsAbs(state) {
 		return "", scopeError(state, "XDG_STATE_HOME must be absolute")
@@ -135,14 +135,14 @@ func unusableRoot(root string, err error) error {
 
 // ReceiptTargetNames lists the entries under the install state root,
 // read-only; a missing root yields none. The root is checked with the same
-// rule as every write (safePath) and never read through a symlink; an
+// rule as every write (safeDir) and never read through a symlink; an
 // unusable root is an *UnusableRootError.
 func ReceiptTargetNames() ([]ReceiptEntry, error) {
 	root, err := installStateRoot()
 	if err != nil {
 		return nil, err
 	}
-	if err := safePath(root); err != nil {
+	if err := safeDir(root); err != nil {
 		return nil, unusableRoot(root, err)
 	}
 	entries, err := os.ReadDir(root)
@@ -232,7 +232,16 @@ func scopeError(path, reason string) error {
 // safePath checks only this destination and its ancestors, never neighboring
 // files. Recheck immediately before each mutation; this is not protection
 // against an adversarial process swapping ancestors between syscalls.
-func safePath(p string) error {
+// Destinations are built below resolved base directories (basedir), so the
+// walk to "/" passes above the base and refuses any symlink below it.
+func safePath(p string) error { return checkPath(p, false) }
+
+// safeDir is safePath for a root that is a directory (a component root or
+// the install state root): a symlink there gets the directory remedy, not
+// the destination-file one. The checks are the same.
+func safeDir(p string) error { return checkPath(p, true) }
+
+func checkPath(p string, dir bool) error {
 	for current := p; ; current = filepath.Dir(current) {
 		info, err := os.Lstat(current)
 		// ENOTDIR means some ancestor is not a directory; keep walking so
@@ -240,13 +249,40 @@ func safePath(p string) error {
 		if err != nil && !errors.Is(err, fs.ErrNotExist) && !errors.Is(err, syscall.ENOTDIR) {
 			return err
 		}
-		if err == nil && (info.Mode()&os.ModeSymlink != 0 || (current != p && !info.IsDir())) {
+		if err == nil && info.Mode()&os.ModeSymlink != 0 {
+			return symlinkError(current, current == p && !dir)
+		}
+		if err == nil && current != p && !info.IsDir() {
 			return scopeError(current, "symlink or non-directory ancestor")
 		}
 		if filepath.Dir(current) == current {
 			return nil
 		}
 	}
+}
+
+// symlinkError names the symlink, its target and the repair. A symlink at or
+// above a base directory is resolved before this check, so one seen here is
+// the destination itself, an ancestor below the base, or at or above a base
+// that could not be resolved; only the last can be fixed by the environment.
+func symlinkError(p string, destination bool) error {
+	target, err := os.Readlink(p)
+	if err != nil {
+		target = "unreadable: " + err.Error()
+	}
+	var remedy string
+	switch vars := basedir.UnresolvedBelow(p); {
+	case len(vars) == 1:
+		remedy = vars[0] + " could not be resolved through it: replace the symlink with a real directory, or set " + vars[0] + " to the real path"
+	case len(vars) > 1:
+		names := strings.Join(vars, " and ")
+		remedy = names + " could not be resolved through it: replace the symlink with a real directory, or set " + names + " to their real paths"
+	case destination:
+		remedy = "ky-tavily does not write through symlinks: replace the symlink with a regular file or directory, or remove it"
+	default:
+		remedy = "symlinks below HOME and the XDG base directories are not followed: replace the symlink with a real directory"
+	}
+	return scopeError(p, fmt.Sprintf("symlink to %q; %s", target, remedy))
 }
 
 func fileSum(p string) (string, error) {

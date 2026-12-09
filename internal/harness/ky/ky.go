@@ -8,6 +8,7 @@ import (
 
 	"gopkg.in/yaml.v3"
 
+	"github.com/kybernata/ky-tavily/internal/basedir"
 	"github.com/kybernata/ky-tavily/internal/harness"
 	"github.com/kybernata/ky-tavily/internal/harness/research"
 	"github.com/kybernata/ky-tavily/internal/kytavilyerr"
@@ -61,17 +62,15 @@ func Available(ns string) bool {
 
 // Plan resolves compiled scope; nil skips rendering assets and launch settings.
 func Plan(m *manifest.Manifest, mode, ns string) ([]harness.Component, error) {
-	config, err := os.UserConfigDir()
+	// Resolved bases: a symlinked HOME or XDG base is trusted, and the
+	// fragment names the real skill path. Below the base stays strict.
+	config, err := basedir.Config()
 	if err != nil {
 		return nil, err
 	}
-	data := os.Getenv("XDG_DATA_HOME")
-	if data == "" {
-		home, err := os.UserHomeDir()
-		if err != nil {
-			return nil, err
-		}
-		data = filepath.Join(home, ".local", "share")
+	data, err := basedir.Data()
+	if err != nil {
+		return nil, err
 	}
 	skills := filepath.Join(data, "ky-tavily", TargetName(ns), "skills")
 	plan := []harness.Component{
