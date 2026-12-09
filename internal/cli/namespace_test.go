@@ -2,6 +2,8 @@ package cli_test
 
 import (
 	"encoding/json"
+	"errors"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
@@ -410,26 +412,41 @@ func TestDoctorComponentAncestorNotDirectory(t *testing.T) {
 	}
 }
 
-// Named install refuses a regular file at a destination ancestor exactly as
-// it refuses a symlink there, and leaves the destination side untouched. The
-// state side is not checked: Begin creates the lock before the refusal.
-func TestNamedInstallComponentAncestorNotDirectory(t *testing.T) {
+// Named install and uninstall refuse a regular file at a destination
+// ancestor exactly as they refuse a symlink there, and write nothing: no
+// destination, and no install state directory or lock.
+func TestNamedComponentAncestorNotDirectory(t *testing.T) {
 	for _, c := range []struct{ target, rel string }{
 		{"ky", "config/ky"},
+		{"ky", "config/ky/config.d"},
 		{"ky", "data/ky-tavily"},
+		{"ky@xy", "config/xy"},
 		{"pi", "home/.pi/agent"},
+		{"pi", "home/.pi/agent/skills"},
 	} {
 		t.Run(c.target+"/"+c.rel, func(t *testing.T) {
 			root := t.TempDir()
 			ancestor := filepath.Join(root, c.rel)
-			for _, args := range [][]string{{"install", c.target}, {"install", c.target, "--force"}} {
+			for _, args := range [][]string{
+				{"install", c.target},
+				{"install", c.target, "--force"},
+				{"install", c.target, "--recover"},
+				{"uninstall", c.target},
+				{"uninstall", c.target, "--recover"},
+			} {
+				if args[0] == "uninstall" && strings.HasSuffix(c.rel, "config.d") {
+					// Without a receipt, uninstall checks the Files root
+					// only, not the member below it: a regular file there
+					// is "not installed", a symlink a path-scope conflict.
+					continue
+				}
 				outputs := map[string]result{}
 				for _, kind := range []string{"symlink", "file"} {
 					placeNonDirectory(t, ancestor, kind)
-					before := destinationSnapshot(t, root)
+					before := snapshot(t, root)
 					r := run(t, root, args...)
 					expect(t, r, 3, `path-scope conflict at "`+ancestor+`"`)
-					sameSnapshot(t, before, destinationSnapshot(t, root))
+					sameSnapshot(t, before, snapshot(t, root))
 					outputs[kind] = r
 				}
 				if outputs["file"] != outputs["symlink"] {
@@ -440,16 +457,90 @@ func TestNamedInstallComponentAncestorNotDirectory(t *testing.T) {
 	}
 }
 
-// destinationSnapshot is snapshot without the state root.
-func destinationSnapshot(t *testing.T, root string) map[string]string {
-	t.Helper()
-	out := snapshot(t, root)
-	for k := range out {
-		if k == "state/" || strings.HasPrefix(k, "state/") {
-			delete(out, k)
+// Hand-made bookkeeping without a lock: a path-scope refusal still writes
+// nothing, and the refusal is the one locked inspection gives first.
+func TestNamedRefusalBookkeepingWithoutLock(t *testing.T) {
+	unknown := `{"format":1,"tool":"ky-tavily","target":"ky","components":[{"id":"bogus","kind":"tree","root":"/bogus","files":{}}]}`
+	for _, c := range []struct {
+		name, stamp, pending, want string
+		unchanged                  bool
+	}{
+		// An undecodable pending record is pending work; components still refuse.
+		{"undecodable pending", "", "{", `"code":"refusal.path-scope-conflict","message":"path-scope conflict at \"%CONFIGD%\"`, true},
+		{"pending symlink, undecodable receipt", "{", "symlink", `"code":"refusal.path-scope-conflict","message":"path-scope conflict at \"%PENDING%\"`, true},
+		// Binding errors are path-scope errors, but the receipt is incompatible.
+		{"receipt with an unknown component", unknown, "", `"code":"refusal.incompatible-harness-target"`, false},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			root := t.TempDir()
+			dir := filepath.Join(root, "state/ky-tavily/install/ky")
+			pending := filepath.Join(dir, "pending.json")
+			if err := os.MkdirAll(dir, 0o755); err != nil {
+				t.Fatal(err)
+			}
+			if c.stamp != "" {
+				write(t, receipt(root, "ky"), c.stamp)
+			}
+			switch c.pending {
+			case "symlink":
+				if err := os.Symlink(t.TempDir(), pending); err != nil {
+					t.Fatal(err)
+				}
+			case "":
+			default:
+				write(t, pending, c.pending)
+			}
+			configD := filepath.Join(root, "config/ky/config.d")
+			placeNonDirectory(t, configD, "symlink")
+			want := strings.NewReplacer("%CONFIGD%", configD, "%PENDING%", pending).Replace(c.want)
+			for _, args := range [][]string{{"install", "ky"}, {"uninstall", "ky"}} {
+				before := snapshot(t, root)
+				expect(t, run(t, root, append(args, "--json")...), 3, want)
+				if c.unchanged {
+					sameSnapshot(t, before, snapshot(t, root))
+				}
+			}
+		})
+	}
+}
+
+// Bare install refuses only the target with a non-directory destination
+// ancestor, creates no install state for it, and still installs the other
+// detected target.
+func TestBareInstallComponentAncestorNotDirectory(t *testing.T) {
+	for _, c := range []struct{ target, other, rel string }{
+		{"ky", "pi", "config/ky/config.d"},
+		{"ky", "pi", "data/ky-tavily"},
+		{"pi", "ky", "home/.pi/agent"},
+		{"pi", "ky", "home/.pi/agent/skills"},
+	} {
+		for _, kind := range []string{"symlink", "file"} {
+			t.Run(c.rel+"/"+kind, func(t *testing.T) {
+				root := t.TempDir()
+				for _, dir := range []string{"config/ky", "home/.pi"} {
+					if err := os.MkdirAll(filepath.Join(root, dir), 0o755); err != nil {
+						t.Fatal(err)
+					}
+				}
+				ancestor := filepath.Join(root, c.rel)
+				placeNonDirectory(t, ancestor, kind)
+				r := run(t, root, "install")
+				expect(t, r, 1, "refused "+c.target+` — path-scope conflict at "`+ancestor+`"`)
+				expect(t, r, 1, "installed "+c.other+" skill")
+				if !exists(receipt(root, c.other)) || !exists(skill(root, c.other)) {
+					t.Fatal("missing outputs for", c.other)
+				}
+				entry := filepath.Join(root, "state/ky-tavily/install", c.target)
+				if _, err := os.Lstat(entry); !errors.Is(err, fs.ErrNotExist) {
+					t.Fatalf("install state for refused %s: %v", c.target, err)
+				}
+				info, err := os.Lstat(ancestor)
+				if err != nil || (kind == "symlink") != (info.Mode()&os.ModeSymlink != 0) || (kind == "file" && read(t, ancestor) != "x") {
+					t.Fatal("ancestor changed")
+				}
+			})
 		}
 	}
-	return out
 }
 
 // An install state root that is (or sits below) a symlink or non-directory is

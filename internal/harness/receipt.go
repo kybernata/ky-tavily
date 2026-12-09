@@ -30,9 +30,7 @@ func (t *Target) Inspect() (Inspection, error) {
 	}
 	_, pending, err := readJSON[operation](filepath.Join(t.Dir, pendingName))
 	if err != nil {
-		var syntax *json.SyntaxError
-		var typed *json.UnmarshalTypeError
-		if !errors.As(err, &syntax) && !errors.As(err, &typed) {
+		if !decodeError(err) {
 			return result, err
 		}
 		pending = true
@@ -189,9 +187,7 @@ func scopeFindings(err error) ([]Finding, bool) {
 func (t *Target) readReceipt() (Receipt, bool, error, error) {
 	r, exists, err := readJSON[Receipt](filepath.Join(t.Dir, manifest.StampFileName))
 	if err != nil {
-		var syntax *json.SyntaxError
-		var typed *json.UnmarshalTypeError
-		if errors.As(err, &syntax) || errors.As(err, &typed) {
+		if decodeError(err) {
 			// A type error can leave apparently valid fields populated.
 			// No component of a failed decode is ownership evidence.
 			return Receipt{}, true, fmt.Errorf("incompatible receipt: %w", err), nil
@@ -202,6 +198,14 @@ func (t *Target) readReceipt() (Receipt, bool, error, error) {
 		return r, true, t.validateReceipt(r), nil
 	}
 	return r, false, nil, nil
+}
+
+// decodeError reports a JSON syntax or type error: the file exists but its
+// content is unusable, as opposed to a path or I/O failure.
+func decodeError(err error) bool {
+	var syntax *json.SyntaxError
+	var typed *json.UnmarshalTypeError
+	return errors.As(err, &syntax) || errors.As(err, &typed)
 }
 
 func readJSON[T any](p string) (T, bool, error) {

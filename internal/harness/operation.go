@@ -45,14 +45,17 @@ func (t *Target) Begin() (*Session, error) {
 	if err := safePath(p); err != nil {
 		return nil, err
 	}
-	if err := durableDirs(t.Dir); err != nil {
-		return nil, err
-	}
 	info, err := os.Lstat(p)
 	if err == nil && !info.Mode().IsRegular() {
 		return nil, scopeError(p, "lock is not a regular file")
 	}
 	if err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return nil, err
+	}
+	if err := t.preflight(); err != nil {
+		return nil, err
+	}
+	if err := durableDirs(t.Dir); err != nil {
 		return nil, err
 	}
 	f, err := os.OpenFile(p, os.O_CREATE|os.O_RDWR, 0o600)
@@ -67,6 +70,46 @@ func (t *Target) Begin() (*Session, error) {
 		return nil, errors.Join(err, closeErr)
 	}
 	return &Session{Target: t, lock: f}, nil
+}
+
+// preflight repeats, read-only, the path checks Session.Inspect makes, so a
+// path-scope refusal leaves no state directory or lock behind. It returns only
+// the path-scope refusal that locked inspection would return first (receipt,
+// pending record, then components in plan order); any other outcome is left to
+// that inspection, which still runs every check. It is an early exit, not a
+// security boundary.
+func (t *Target) preflight() error {
+	r, _, invalid, err := t.readReceipt()
+	if err != nil {
+		return scopeOnly(err)
+	}
+	// An undecodable pending record is pending work, not an error, to inspection.
+	if _, _, err := readJSON[operation](filepath.Join(t.Dir, pendingName)); err != nil && !decodeError(err) {
+		return scopeOnly(err)
+	}
+	if invalid != nil {
+		return nil // Inspection refuses an invalid receipt as incompatible.
+	}
+	var first error
+	for _, c := range t.Components {
+		if _, err := componentSums(c, receiptFiles(r, c.ID)); err != nil {
+			if scopeOnly(err) == nil {
+				return nil // Inspection returns this error before any conflict.
+			}
+			if first == nil {
+				first = err
+			}
+		}
+	}
+	return first
+}
+
+// scopeOnly passes a path-scope refusal through and drops any other error.
+func scopeOnly(err error) error {
+	if _, ok := scopeFindings(err); ok {
+		return err
+	}
+	return nil
 }
 
 // Close releases the kernel lock; the lock inode must never be unlinked.
