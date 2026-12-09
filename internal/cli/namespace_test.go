@@ -452,6 +452,70 @@ func destinationSnapshot(t *testing.T, root string) map[string]string {
 	return out
 }
 
+// An install state root that is (or sits below) a symlink or non-directory is
+// one failing finding; doctor inspects no receipt-based target, never reads
+// through the symlink, and still reports its other checks.
+func TestDoctorInstallStateRootUnusable(t *testing.T) {
+	for _, kind := range []string{"file", "symlink", "dangling", "state-file", "state-symlink"} {
+		t.Run(kind, func(t *testing.T) {
+			root := t.TempDir()
+			expect(t, run(t, root, "install", "ky@xy"), 0, "installed")
+			installRoot := filepath.Join(root, "state/ky-tavily/install")
+			elsewhere := filepath.Join(root, "elsewhere")
+			move := func(from string) {
+				if err := os.Rename(from, elsewhere); err != nil {
+					t.Fatal(err)
+				}
+			}
+			link := func(target, at string) {
+				if err := os.Symlink(target, at); err != nil {
+					t.Fatal(err)
+				}
+			}
+			switch kind {
+			case "file":
+				move(installRoot)
+				write(t, installRoot, "x")
+			case "symlink": // points at real receipts, which must not be read
+				move(installRoot)
+				link(elsewhere, installRoot)
+			case "dangling":
+				move(installRoot)
+				link(filepath.Join(root, "nowhere"), installRoot)
+			case "state-file":
+				move(filepath.Join(root, "state/ky-tavily"))
+				write(t, filepath.Join(root, "state/ky-tavily"), "x")
+			case "state-symlink": // a symlinked ancestor of the root
+				move(filepath.Join(root, "state"))
+				link(elsewhere, filepath.Join(root, "state"))
+			}
+			// Other checks still run: a config problem and a discovery advisory.
+			write(t, filepath.Join(root, "config/ky-tavily/config.yaml"), "ky:\n  namespaces: [xy, BAD]\n")
+			write(t, filepath.Join(root, "runtime/ky/1.json"), `{"initial_state":{"application":"zz"}}`)
+			before := snapshot(t, root)
+			p, r := doctorJSON(t, root)
+			if r.exit != 1 || len(p.Targets) != 0 || !p.hasCode("validation.config-ky-namespaces") || !p.hasCode("advisory.ky-namespace-discovered") {
+				t.Fatalf("%+v", r)
+			}
+			var msgs, lines []string
+			for _, f := range p.Findings {
+				if f.Code == "validation.install-state-root-unusable" {
+					msgs = append(msgs, f.Message)
+				}
+				lines = append(lines, f.Code+": "+f.Message)
+			}
+			if len(msgs) != 1 || !strings.Contains(msgs[0], `"`+installRoot+`"`) || !strings.Contains(msgs[0], "inspect the path manually") {
+				t.Fatalf("findings: %+v", p.Findings)
+			}
+			text := run(t, root, "doctor")
+			if text.exit != 1 || text.stdout != strings.Join(lines, "\n")+"\n" {
+				t.Fatalf("text and --json disagree: %+v\n%v", text, lines)
+			}
+			sameSnapshot(t, before, snapshot(t, root))
+		})
+	}
+}
+
 func TestPendingOperationIndependence(t *testing.T) {
 	bin := recoveryBinary(t)
 	for _, pair := range [][2]string{{"ky@xy", "ky"}, {"ky", "ky@xy"}} {

@@ -11,6 +11,7 @@
 package registry
 
 import (
+	"errors"
 	"fmt"
 	"strings"
 
@@ -127,11 +128,12 @@ type Problem struct {
 
 // Problem codes.
 const (
-	CodeConfigInvalid    = "validation.config-invalid"
-	CodeConfigKyNS       = "validation.config-ky-namespaces"
-	CodeReceiptName      = "validation.ky-receipt-name"
-	CodeReceiptNotADir   = "validation.ky-receipt-not-directory"
-	CodePiReceiptNotADir = "validation.pi-receipt-not-directory"
+	CodeConfigInvalid     = "validation.config-invalid"
+	CodeConfigKyNS        = "validation.config-ky-namespaces"
+	CodeReceiptName       = "validation.ky-receipt-name"
+	CodeReceiptNotADir    = "validation.ky-receipt-not-directory"
+	CodePiReceiptNotADir  = "validation.pi-receipt-not-directory"
+	CodeStateRootUnusable = "validation.install-state-root-unusable"
 )
 
 // notADir reports a receipt entry that is a symlink or not a directory. Pi
@@ -218,9 +220,15 @@ func Hosts(mode string) ([]Harness, error) {
 // DoctorTargets is Hosts plus every canonical ky@<namespace> with a receipt
 // directory, so an installed but unlisted namespace is never invisible. It
 // never fails on bad input: those are returned as problems. It only reads.
+// An unusable install state root is one problem and no targets: every
+// target keeps its receipt below that root, so none can be inspected safely.
 func DoctorTargets(mode string) ([]Harness, []Problem, error) {
 	nss, problems := ConfiguredNamespaces()
 	entries, err := harness.ReceiptTargetNames()
+	var unusable *harness.UnusableRootError
+	if errors.As(err, &unusable) {
+		return nil, append(problems, Problem{CodeStateRootUnusable, fmt.Sprintf("install state root %q cannot be read safely (%v); no ky, pi or ky@<namespace> target is inspected; inspect the path manually", unusable.Root, unusable.Err)}), nil
+	}
 	if err != nil {
 		return nil, nil, err
 	}
@@ -270,7 +278,8 @@ func DoctorTargets(mode string) ([]Harness, []Problem, error) {
 }
 
 // KnownKyNamespaces is every namespace ky-tavily already knows: listed in
-// ky.namespaces or holding a ky@<namespace> receipt entry. Read-only.
+// ky.namespaces or holding a ky@<namespace> receipt entry. Read-only. An
+// unusable install state root counts as no receipts; DoctorTargets reports it.
 func KnownKyNamespaces() (map[string]bool, error) {
 	known := map[string]bool{}
 	nss, _ := ConfiguredNamespaces()
@@ -278,6 +287,10 @@ func KnownKyNamespaces() (map[string]bool, error) {
 		known[ns] = true
 	}
 	entries, err := harness.ReceiptTargetNames()
+	var unusable *harness.UnusableRootError
+	if errors.As(err, &unusable) {
+		return known, nil
+	}
 	if err != nil {
 		return nil, err
 	}

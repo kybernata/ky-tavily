@@ -109,19 +109,48 @@ type ReceiptEntry struct {
 	Dir  bool
 }
 
+// UnusableRootError reports an install state root that cannot be listed
+// safely: it, or an ancestor, is a symlink or not a directory. No receipt
+// below it can be inspected.
+type UnusableRootError struct {
+	Root string
+	Err  error
+}
+
+func (e *UnusableRootError) Error() string {
+	return fmt.Sprintf("install state root %q is unusable: %v", e.Root, e.Err)
+}
+
+func (e *UnusableRootError) Unwrap() error { return e.Err }
+
+// unusableRoot wraps a refusal or ENOTDIR for root; any other error is an
+// I/O failure and passes through.
+func unusableRoot(root string, err error) error {
+	var typed *kytavilyerr.Error
+	if errors.Is(err, syscall.ENOTDIR) || (errors.As(err, &typed) && typed.Code == "refusal.path-scope-conflict") {
+		return &UnusableRootError{Root: root, Err: err}
+	}
+	return err
+}
+
 // ReceiptTargetNames lists the entries under the install state root,
-// read-only; a missing root yields none.
+// read-only; a missing root yields none. The root is checked with the same
+// rule as every write (safePath) and never read through a symlink; an
+// unusable root is an *UnusableRootError.
 func ReceiptTargetNames() ([]ReceiptEntry, error) {
 	root, err := installStateRoot()
 	if err != nil {
 		return nil, err
+	}
+	if err := safePath(root); err != nil {
+		return nil, unusableRoot(root, err)
 	}
 	entries, err := os.ReadDir(root)
 	if errors.Is(err, fs.ErrNotExist) {
 		return nil, nil
 	}
 	if err != nil {
-		return nil, err
+		return nil, unusableRoot(root, err)
 	}
 	var names []ReceiptEntry
 	for _, e := range entries {
