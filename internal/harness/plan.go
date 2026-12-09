@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"syscall"
 
 	"github.com/kybernata/ky-tavily/internal/kytavilyerr"
 	"github.com/kybernata/ky-tavily/internal/manifest"
@@ -205,7 +206,9 @@ func scopeError(path, reason string) error {
 func safePath(p string) error {
 	for current := p; ; current = filepath.Dir(current) {
 		info, err := os.Lstat(current)
-		if err != nil && !errors.Is(err, fs.ErrNotExist) {
+		// ENOTDIR means some ancestor is not a directory; keep walking so
+		// the ancestor check below names it.
+		if err != nil && !errors.Is(err, fs.ErrNotExist) && !errors.Is(err, syscall.ENOTDIR) {
 			return err
 		}
 		if err == nil && (info.Mode()&os.ModeSymlink != 0 || (current != p && !info.IsDir())) {

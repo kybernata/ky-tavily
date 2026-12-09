@@ -272,15 +272,12 @@ func TestDoctorStaticReceiptNotDirectory(t *testing.T) {
 				expect(t, run(t, root, "install", "ky@xy"), 0, "installed")
 				installRoot := filepath.Join(root, "state/ky-tavily/install")
 				entry := filepath.Join(installRoot, c.target)
-				// Named install/uninstall keep their pre-existing refusal.
-				refusal, text := 3, "path-scope conflict"
 				if kind == "symlink" {
 					if err := os.Symlink(filepath.Join(installRoot, "ky@xy"), entry); err != nil {
 						t.Fatal(err)
 					}
 				} else {
 					write(t, entry, "x")
-					refusal, text = 4, "not a directory"
 				}
 				before := snapshot(t, root)
 				p, r := doctorJSON(t, root)
@@ -305,11 +302,154 @@ func TestDoctorStaticReceiptNotDirectory(t *testing.T) {
 					{"uninstall", c.target},
 					{"uninstall", c.target, "--recover"},
 				} {
-					expect(t, run(t, root, args...), refusal, text)
+					expect(t, run(t, root, args...), 3, `path-scope conflict at "`+entry+`"`)
 				}
 			})
 		}
 	}
+}
+
+// Bare install refuses only the target whose receipt entry is not a
+// directory, for a symlink and a regular file alike, and still installs the
+// other detected target.
+func TestBareInstallReceiptNotDirectory(t *testing.T) {
+	for _, c := range [][2]string{{"ky", "pi"}, {"pi", "ky"}} {
+		target, other := c[0], c[1]
+		for _, kind := range []string{"symlink", "file"} {
+			t.Run(target+"/"+kind, func(t *testing.T) {
+				root := t.TempDir()
+				for _, dir := range []string{"config/ky", "home/.pi"} {
+					if err := os.MkdirAll(filepath.Join(root, dir), 0o755); err != nil {
+						t.Fatal(err)
+					}
+				}
+				entry := filepath.Join(root, "state/ky-tavily/install", target)
+				if kind == "symlink" {
+					if err := os.MkdirAll(filepath.Dir(entry), 0o755); err != nil {
+						t.Fatal(err)
+					}
+					if err := os.Symlink(t.TempDir(), entry); err != nil {
+						t.Fatal(err)
+					}
+				} else {
+					write(t, entry, "x")
+				}
+				r := run(t, root, "install")
+				expect(t, r, 1, "refused "+target+` — path-scope conflict at "`+entry+`"`)
+				expect(t, r, 1, "installed "+other+" skill")
+				expect(t, r, 1, "did not install ("+target+")")
+				if !exists(receipt(root, other)) || !exists(skill(root, other)) {
+					t.Fatal("missing outputs for", other)
+				}
+				info, err := os.Lstat(entry)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if (kind == "symlink") != (info.Mode()&os.ModeSymlink != 0) || (kind == "file" && read(t, entry) != "x") {
+					t.Fatal("receipt entry changed")
+				}
+				if exists(skill(root, target)) || exists(filepath.Join(root, "config/ky/config.d/ky-tavily.yaml")) != (target == "pi") {
+					t.Fatal("wrote outputs for refused", target)
+				}
+			})
+		}
+	}
+}
+
+// placeNonDirectory puts a regular file or a symlink to an outside directory
+// at p, replacing what is there.
+func placeNonDirectory(t *testing.T, p, kind string) {
+	t.Helper()
+	if err := os.RemoveAll(p); err != nil {
+		t.Fatal(err)
+	}
+	if kind == "file" {
+		write(t, p, "x")
+		return
+	}
+	if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(t.TempDir(), p); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// A regular file where a component-root ancestor directory belongs is a
+// read-only doctor finding, exactly as a symlink there is, never an abort.
+func TestDoctorComponentAncestorNotDirectory(t *testing.T) {
+	for _, c := range []struct{ target, other, rel string }{
+		{"ky", "pi", "config/ky"},
+		{"ky", "pi", "config/ky/config.d"},
+		{"ky", "pi", "data/ky-tavily"},
+		{"pi", "ky", "home/.pi/agent"},
+		{"pi", "ky", "home/.pi/agent/skills"},
+	} {
+		t.Run(c.rel, func(t *testing.T) {
+			root := t.TempDir()
+			ancestor := filepath.Join(root, c.rel)
+			outputs := map[string]result{}
+			for _, kind := range []string{"symlink", "file"} {
+				placeNonDirectory(t, ancestor, kind)
+				before := snapshot(t, root)
+				p, r := doctorJSON(t, root)
+				sameSnapshot(t, before, snapshot(t, root))
+				outputs[kind] = r
+				found := false
+				for _, f := range p.Findings {
+					found = found || f.Code == "refusal.path-scope-conflict" && strings.Contains(f.Message, `at "`+ancestor+`"`)
+				}
+				if r.exit != 1 || !found || p.target(c.target) != "incompatible" || p.target(c.other) == "" {
+					t.Fatalf("%s: %+v", kind, r)
+				}
+			}
+			if outputs["file"] != outputs["symlink"] {
+				t.Fatalf("file and symlink differ:\n%+v\n%+v", outputs["file"], outputs["symlink"])
+			}
+		})
+	}
+}
+
+// Named install refuses a regular file at a destination ancestor exactly as
+// it refuses a symlink there, and leaves the destination side untouched. The
+// state side is not checked: Begin creates the lock before the refusal.
+func TestNamedInstallComponentAncestorNotDirectory(t *testing.T) {
+	for _, c := range []struct{ target, rel string }{
+		{"ky", "config/ky"},
+		{"ky", "data/ky-tavily"},
+		{"pi", "home/.pi/agent"},
+	} {
+		t.Run(c.target+"/"+c.rel, func(t *testing.T) {
+			root := t.TempDir()
+			ancestor := filepath.Join(root, c.rel)
+			for _, args := range [][]string{{"install", c.target}, {"install", c.target, "--force"}} {
+				outputs := map[string]result{}
+				for _, kind := range []string{"symlink", "file"} {
+					placeNonDirectory(t, ancestor, kind)
+					before := destinationSnapshot(t, root)
+					r := run(t, root, args...)
+					expect(t, r, 3, `path-scope conflict at "`+ancestor+`"`)
+					sameSnapshot(t, before, destinationSnapshot(t, root))
+					outputs[kind] = r
+				}
+				if outputs["file"] != outputs["symlink"] {
+					t.Fatalf("%v: file and symlink differ:\n%+v\n%+v", args, outputs["file"], outputs["symlink"])
+				}
+			}
+		})
+	}
+}
+
+// destinationSnapshot is snapshot without the state root.
+func destinationSnapshot(t *testing.T, root string) map[string]string {
+	t.Helper()
+	out := snapshot(t, root)
+	for k := range out {
+		if k == "state/" || strings.HasPrefix(k, "state/") {
+			delete(out, k)
+		}
+	}
+	return out
 }
 
 func TestPendingOperationIndependence(t *testing.T) {
