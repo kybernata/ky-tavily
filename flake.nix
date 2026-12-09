@@ -59,7 +59,6 @@
           meta = {
             description = "Tavily search CLI, stdio MCP and Ky/Pi research projections";
             license = pkgs.lib.licenses.mit;
-            # Private distribution remains a separate pre-shipping decision.
             mainProgram = "ky-tavily";
           };
         };
@@ -76,6 +75,10 @@
             gnumake
             pre-commit
             shellcheck
+            # curl, jq and gh: release and publishing scripts.
+            curl
+            jq
+            gh
           ];
 
           # stderr, not stdout: `nix develop --command ky-tavily manifest

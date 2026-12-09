@@ -1,7 +1,8 @@
 # cliff.toml — git-cliff config for ky-tavily's CHANGELOG. Conventional
 # commits from commit one (C6.6), keep-a-changelog groups, release-tag
-# namespace v[0-9]* — tag_pattern must agree with the Makefile's
-# `git describe --match` (C6.2).
+# namespace vX.Y.Z (anchored, so bin-vX.Y.Z and unstable- tags never match)
+# — tag_pattern must agree with the Makefile's `git describe --match` and
+# --exclude pair and with contrib/release (C6.2).
 
 [changelog]
 header = "# Changelog\n\nAll notable changes to this project are documented here.\n\n"
@@ -42,7 +43,7 @@ commit_parsers = [
   { message = ".*", group = "Other" },
 ]
 filter_commits = false
-tag_pattern = "v[0-9]*"
+tag_pattern = "^v[0-9]+\\.[0-9]+\\.[0-9]+$"
 ignore_tags = ""
 topo_order = false
 sort_commits = "oldest"
