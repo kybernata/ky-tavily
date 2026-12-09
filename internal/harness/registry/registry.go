@@ -126,11 +126,22 @@ type Problem struct {
 
 // Problem codes.
 const (
-	CodeConfigInvalid  = "validation.config-invalid"
-	CodeConfigKyNS     = "validation.config-ky-namespaces"
-	CodeReceiptName    = "validation.ky-receipt-name"
-	CodeReceiptNotADir = "validation.ky-receipt-not-directory"
+	CodeConfigInvalid    = "validation.config-invalid"
+	CodeConfigKyNS       = "validation.config-ky-namespaces"
+	CodeReceiptName      = "validation.ky-receipt-name"
+	CodeReceiptNotADir   = "validation.ky-receipt-not-directory"
+	CodePiReceiptNotADir = "validation.pi-receipt-not-directory"
 )
+
+// notADir reports a receipt entry that is a symlink or not a directory. Pi
+// has its own code; ky and every ky@<namespace> share the Ky one.
+func notADir(name string) Problem {
+	code := CodeReceiptNotADir
+	if name == "pi" {
+		code = CodePiReceiptNotADir
+	}
+	return Problem{code, fmt.Sprintf("receipt entry %q under the install state root is a symlink or not a directory; inspect and remove it manually", name)}
+}
 
 // ConfiguredNamespaces reads tool-config key ky.namespaces: validated,
 // deduplicated, in listed order, with the default "ky" dropped. Bad input
@@ -212,18 +223,23 @@ func DoctorTargets(mode string) ([]Harness, []Problem, error) {
 	if err != nil {
 		return nil, nil, err
 	}
-	// A configured namespace whose receipt entry is not a directory cannot be
-	// inspected safely; it is reported by the finding below, not as a target.
+	// A target whose receipt entry is not a directory cannot be inspected
+	// safely; it is reported as a finding, not as a target.
 	notDir := map[string]bool{}
 	for _, e := range entries {
 		if !e.Dir {
 			notDir[e.Name] = true
 		}
 	}
-	hs := Targets(mode)
+	var hs []Harness
 	have := map[string]bool{}
-	for _, h := range hs {
+	for _, h := range Targets(mode) {
 		have[h.Name] = true
+		if notDir[h.Name] {
+			problems = append(problems, notADir(h.Name))
+			continue
+		}
+		hs = append(hs, h)
 	}
 	for _, ns := range nss {
 		if name := ky.TargetName(ns); !notDir[name] {
@@ -241,7 +257,7 @@ func DoctorTargets(mode string) ([]Harness, []Problem, error) {
 			continue
 		}
 		if !e.Dir {
-			problems = append(problems, Problem{CodeReceiptNotADir, fmt.Sprintf("receipt entry %q under the install state root is a symlink or not a directory; inspect and remove it manually", e.Name)})
+			problems = append(problems, notADir(e.Name))
 			continue
 		}
 		if !have[e.Name] {

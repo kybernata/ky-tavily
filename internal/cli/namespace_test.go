@@ -258,6 +258,60 @@ func TestDoctorReceiptProblemsDoNotAbort(t *testing.T) {
 	sameSnapshot(t, before, snapshot(t, root))
 }
 
+// A static target (ky, pi) whose receipt entry is a symlink or a regular file
+// is a failing finding, not an abort; named install/uninstall still refuse.
+func TestDoctorStaticReceiptNotDirectory(t *testing.T) {
+	cases := []struct{ target, other, code string }{
+		{"ky", "pi", "validation.ky-receipt-not-directory"},
+		{"pi", "ky", "validation.pi-receipt-not-directory"},
+	}
+	for _, c := range cases {
+		for _, kind := range []string{"symlink", "file"} {
+			t.Run(c.target+"/"+kind, func(t *testing.T) {
+				root := t.TempDir()
+				expect(t, run(t, root, "install", "ky@xy"), 0, "installed")
+				installRoot := filepath.Join(root, "state/ky-tavily/install")
+				entry := filepath.Join(installRoot, c.target)
+				// Named install/uninstall keep their pre-existing refusal.
+				refusal, text := 3, "path-scope conflict"
+				if kind == "symlink" {
+					if err := os.Symlink(filepath.Join(installRoot, "ky@xy"), entry); err != nil {
+						t.Fatal(err)
+					}
+				} else {
+					write(t, entry, "x")
+					refusal, text = 4, "not a directory"
+				}
+				before := snapshot(t, root)
+				p, r := doctorJSON(t, root)
+				if r.exit != 1 || p.target(c.target) != "" || p.target(c.other) == "" || p.target("ky@xy") != "current" {
+					t.Fatalf("%+v", r)
+				}
+				var msgs []string
+				for _, f := range p.Findings {
+					if strings.HasSuffix(f.Code, "-receipt-not-directory") {
+						msgs = append(msgs, f.Code+": "+f.Message)
+					}
+				}
+				if len(msgs) != 1 || !strings.HasPrefix(msgs[0], c.code+": ") || !strings.Contains(msgs[0], `"`+c.target+`"`) {
+					t.Fatalf("findings: %v", msgs)
+				}
+				expect(t, run(t, root, "doctor"), 1, c.code)
+				sameSnapshot(t, before, snapshot(t, root))
+				for _, args := range [][]string{
+					{"install", c.target},
+					{"install", c.target, "--force"},
+					{"install", c.target, "--recover"},
+					{"uninstall", c.target},
+					{"uninstall", c.target, "--recover"},
+				} {
+					expect(t, run(t, root, args...), refusal, text)
+				}
+			})
+		}
+	}
+}
+
 func TestPendingOperationIndependence(t *testing.T) {
 	bin := recoveryBinary(t)
 	for _, pair := range [][2]string{{"ky@xy", "ky"}, {"ky", "ky@xy"}} {
