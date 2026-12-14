@@ -315,7 +315,15 @@ func (t *Target) desired(version string) Receipt {
 }
 
 func (t *Target) validateReceipt(r Receipt) error {
-	problems, err := t.receiptProblems(r)
+	return t.joinProblems(t.receiptProblems(r))
+}
+
+// validateEvidence is validateReceipt plus the disk check of evidenceProblems.
+func (t *Target) validateEvidence(r Receipt) error {
+	return t.joinProblems(t.evidenceProblems(r))
+}
+
+func (t *Target) joinProblems(problems map[string]error, err error) error {
 	for _, c := range t.Components {
 		err = errors.Join(err, problems[c.ID])
 	}
@@ -326,6 +334,8 @@ func (t *Target) validateReceipt(r Receipt) error {
 // invalid components. Doctor can inspect valid siblings, but mutation still
 // requires the entire receipt to validate. A nil map means no component's
 // receipt can be trusted, even if JSON decoding populated some fields.
+// A compiled component absent from the receipt is not a structural problem;
+// evidenceProblems decides whether disk contradicts it (T45).
 func (t *Target) receiptProblems(r Receipt) (map[string]error, error) {
 	if r.Format != 1 || r.Tool != "ky-tavily" || r.Target != t.Name {
 		return nil, errors.New("unsupported receipt format or owner")
@@ -347,8 +357,10 @@ func (t *Target) receiptProblems(r Receipt) (map[string]error, error) {
 			}
 		}
 		switch {
-		case count != 1:
-			problems[c.ID] = scopeError(c.Root, "missing or duplicate receipt component: "+c.ID)
+		case count > 1:
+			problems[c.ID] = scopeError(c.Root, "duplicate receipt component: "+c.ID)
+		case count == 0:
+			// Absent: it owns nothing, and evidenceProblems checks its destinations.
 		case rc.Kind != c.Kind || rc.Root != c.Root || rc.Files == nil:
 			problems[c.ID] = scopeError(rc.Root, "receipt component binding differs from compiled plan")
 		default:
@@ -360,6 +372,79 @@ func (t *Target) receiptProblems(r Receipt) (map[string]error, error) {
 		}
 	}
 	return problems, err
+}
+
+// evidenceProblems adds the disk check of T45 to receiptProblems. A compiled
+// component absent from the receipt owns nothing, like a first install of that
+// component, only while none of its destinations hold content. A release that
+// adds a component therefore upgrades a receipt that predates it; content
+// already there keeps the receipt invalid, as T40 has it. Only the
+// pre-mutation snapshot (doctor, Begin's preflight and prepare) applies this
+// check: an operation in progress writes those destinations itself, and its
+// pending record, not this check, verifies them.
+func (t *Target) evidenceProblems(r Receipt) (map[string]error, error) {
+	problems, err := t.receiptProblems(r)
+	if problems == nil {
+		return nil, err
+	}
+	for _, c := range t.Components {
+		if problems[c.ID] != nil || receiptHas(r, c.ID) {
+			continue
+		}
+		present, perr := presentDestination(c)
+		if perr != nil {
+			problems[c.ID] = perr
+		} else if present != "" {
+			problems[c.ID] = scopeError(present, "receipt lacks component with content at its destinations: "+c.ID)
+		}
+	}
+	return problems, err
+}
+
+// presentDestination returns a destination of c that holds content, or "" when
+// none does: an absent or empty tree root, or no Allowed file-set path. Only
+// declared destinations are read, never shared neighbors. An unreadable
+// destination is an error, never proof of absence. A tree root is checked as a
+// directory (safeDir), a file-set path as a destination file (safePath).
+func presentDestination(c Component) (string, error) {
+	if c.Kind == Tree {
+		if err := safeDir(c.Root); err != nil {
+			return "", err
+		}
+		info, err := os.Lstat(c.Root)
+		if errors.Is(err, fs.ErrNotExist) {
+			return "", nil
+		}
+		if err != nil {
+			return "", err
+		}
+		if !info.IsDir() {
+			return c.Root, nil
+		}
+		entries, err := os.ReadDir(c.Root)
+		if err != nil {
+			return "", err
+		}
+		if len(entries) > 0 {
+			return c.Root, nil
+		}
+		return "", nil
+	}
+	for _, a := range c.Allowed {
+		p := filepath.Join(c.Root, filepath.FromSlash(a))
+		if err := safePath(p); err != nil {
+			return "", err
+		}
+		_, err := os.Lstat(p)
+		if errors.Is(err, fs.ErrNotExist) {
+			continue
+		}
+		if err != nil {
+			return "", err
+		}
+		return p, nil
+	}
+	return "", nil
 }
 
 func validSum(s string) bool {

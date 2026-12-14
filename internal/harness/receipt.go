@@ -19,7 +19,7 @@ const pendingName = "pending.json"
 // Inspect reads only declared/stamped file members and exclusive trees. It
 // never creates state directories or locks, so doctor is read-only.
 func (t *Target) Inspect() (Inspection, error) {
-	r, exists, invalid, err := t.readReceipt()
+	r, exists, invalid, err := t.readEvidence()
 	if err != nil {
 		return Inspection{}, err
 	}
@@ -41,7 +41,7 @@ func (t *Target) Inspect() (Inspection, error) {
 	}
 	var problems map[string]error
 	if invalid != nil {
-		problems, _ = t.receiptProblems(r)
+		problems, _ = t.evidenceProblems(r)
 	}
 	for _, c := range t.Components {
 		if invalid != nil && (problems == nil || problems[c.ID] != nil) {
@@ -53,8 +53,11 @@ func (t *Target) Inspect() (Inspection, error) {
 		}
 		old := receiptFiles(r, c.ID)
 		actual, err := componentSums(c, old)
+		// A component absent from a valid receipt owns nothing yet (T45): it
+		// is missing, like every component before a first install.
+		receipted := exists && receiptHas(r, c.ID)
 		state := Missing
-		if exists {
+		if receipted {
 			state = Current
 		}
 		if err != nil {
@@ -77,7 +80,9 @@ func (t *Target) Inspect() (Inspection, error) {
 		}
 		if exists && c.Output != nil {
 			for _, d := range manifest.Drift(manifest.ChecksumFiles(c.Output), manifest.Stamp{Files: old}) {
-				state = aggregate(state, Stale)
+				if receipted {
+					state = aggregate(state, Stale)
+				}
 				result.Findings = append(result.Findings, Finding{"advisory.stale-harness-artifact", fmt.Sprintf("%s/%s: desired versus receipt: %s %s", t.Name, c.ID, d.Reason, filepath.Join(c.Root, d.Path))})
 			}
 		}
@@ -102,6 +107,10 @@ func aggregate(a, b State) State {
 		return Stale
 	}
 	return a
+}
+
+func receiptHas(r Receipt, id string) bool {
+	return slices.ContainsFunc(r.Components, func(c ReceiptComponent) bool { return c.ID == id })
 }
 
 func receiptFiles(r Receipt, id string) map[string]string {
@@ -198,6 +207,16 @@ func (t *Target) readReceipt() (Receipt, bool, error, error) {
 		return r, true, t.validateReceipt(r), nil
 	}
 	return r, false, nil, nil
+}
+
+// readEvidence is readReceipt for a pre-mutation snapshot: a structurally
+// valid receipt must also not be contradicted by disk (T45).
+func (t *Target) readEvidence() (Receipt, bool, error, error) {
+	r, exists, invalid, err := t.readReceipt()
+	if err == nil && exists && invalid == nil {
+		invalid = t.validateEvidence(r)
+	}
+	return r, exists, invalid, err
 }
 
 // decodeError reports a JSON syntax or type error: the file exists but its
