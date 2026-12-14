@@ -79,7 +79,10 @@ func (t *Target) Begin() (*Session, error) {
 // that inspection, which still runs every check. It is an early exit, not a
 // security boundary.
 func (t *Target) preflight() error {
-	r, _, invalid, err := t.readReceipt()
+	// readEvidence, as inspection and prepare read it: a receipt that lacks a
+	// component with content at its destinations is incompatible (T45), so
+	// none of its path checks may refuse here first.
+	r, _, invalid, err := t.readEvidence()
 	if err != nil {
 		return scopeOnly(err)
 	}
@@ -193,7 +196,7 @@ func incomplete(p string, err error) error {
 }
 
 func (t *Target) prepare(version string, uninstall bool) (operation, error) {
-	r, exists, invalid, err := t.readReceipt()
+	r, exists, invalid, err := t.readEvidence()
 	if err != nil {
 		return operation{}, err
 	}
