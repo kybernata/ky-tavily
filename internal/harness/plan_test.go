@@ -181,3 +181,111 @@ func TestRefusedInspection(t *testing.T) {
 		}
 	}
 }
+
+// TestUnreadableFolderIsRefused checks every folder that ky-tavily must list:
+// a tree root or a folder inside the tree (componentSums), a tree root that a
+// receipt does not name (presentDestination), and the install state root
+// (ReceiptTargetNames). A folder that cannot be read (mode 000 or 0300) is a
+// path-scope refusal at that folder. A folder at mode 0600 can be listed, but
+// a subfolder below it cannot, and the refusal names the folder without search
+// permission, not the subfolder. Any other error stays an I/O failure.
+func TestUnreadableFolderIsRefused(t *testing.T) {
+	if os.Geteuid() == 0 {
+		t.Skip("root ignores directory permissions")
+	}
+	unreadable := func(p string) string {
+		return `path-scope conflict at "` + p + `": directory that cannot be read (permission denied); give the directory read and search permission`
+	}
+	unsearchable := func(p string) string {
+		return `path-scope conflict at "` + p + `": directory without search permission (permission denied); give the directory search permission`
+	}
+	refused := func(t *testing.T, err error, want string) {
+		t.Helper()
+		var e *kytavilyerr.Error
+		if !errors.As(err, &e) || e.Code != "refusal.path-scope-conflict" || e.Message != want {
+			t.Errorf("got %v, want %s", err, want)
+		}
+	}
+	chmod := func(t *testing.T, p string, mode os.FileMode) {
+		t.Helper()
+		if err := os.Chmod(p, mode); err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { _ = os.Chmod(p, 0o755) })
+	}
+	for _, c := range []struct {
+		name, at string
+		mode     os.FileMode
+	}{
+		{"root-000", "", 0o000},
+		{"root-0300", "", 0o300},
+		{"root-0600", "", 0o600},
+		{"inner-000", "inner", 0o000},
+		{"inner-0300", "inner", 0o300},
+		{"inner-0600", "inner", 0o600},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			root := filepath.Join(t.TempDir(), "tree")
+			writeFile(t, root, "inner/deeper/file", []byte("x"))
+			writeFile(t, root, "inner/file", []byte("x"))
+			at := filepath.Join(root, c.at)
+			want := unreadable(at)
+			if c.mode == 0o600 {
+				// Listing works; listing the subfolder below it fails.
+				want = unsearchable(at)
+			}
+			chmod(t, at, c.mode)
+			_, err := componentSums(Component{ID: "skills", Kind: Tree, Root: root}, nil)
+			refused(t, err, want)
+		})
+	}
+	t.Run("present-destination", func(t *testing.T) {
+		root := filepath.Join(t.TempDir(), "tree")
+		writeFile(t, root, "file", []byte("x"))
+		chmod(t, root, 0o000)
+		_, err := presentDestination(Component{ID: "skills", Kind: Tree, Root: root})
+		refused(t, err, unreadable(root))
+	})
+	t.Run("install-state-root", func(t *testing.T) {
+		state := t.TempDir()
+		t.Setenv("XDG_STATE_HOME", state)
+		root := filepath.Join(state, "ky-tavily", "install")
+		if err := os.MkdirAll(filepath.Join(root, "ky"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		chmod(t, root, 0o000)
+		_, err := ReceiptTargetNames()
+		var unusable *UnusableRootError
+		if !errors.As(err, &unusable) || unusable.Root != root {
+			t.Fatalf("ReceiptTargetNames() = %v, want an unusable root", err)
+		}
+		refused(t, unusable.Err, unreadable(root))
+	})
+	t.Run("other-error", func(t *testing.T) {
+		for _, err := range []error{
+			&os.PathError{Op: "open", Path: "/x", Err: syscall.EIO},
+			&os.PathError{Op: "open", Path: "/x", Err: syscall.ENOENT},
+		} {
+			if got := listError("/x", err); got != err {
+				t.Errorf("listError(%v) = %v, want it unchanged", err, got)
+			}
+		}
+	})
+}
+
+// TestRelativeStateRootIsUnusable checks that doctor's listing of the install
+// state root reports a relative XDG_STATE_HOME as an unusable root, named
+// below the relative base, while NewTarget keeps the plain refusal.
+func TestRelativeStateRootIsUnusable(t *testing.T) {
+	t.Setenv("XDG_STATE_HOME", "rel")
+	want := `path-scope conflict at "rel": XDG_STATE_HOME must be absolute`
+	_, err := ReceiptTargetNames()
+	var unusable *UnusableRootError
+	if !errors.As(err, &unusable) || unusable.Root != filepath.Join("rel", "ky-tavily", "install") || unusable.Err.Error() != want {
+		t.Errorf("ReceiptTargetNames() = %v, want an unusable root with %s", err, want)
+	}
+	_, err = NewTarget("pi", []Component{{ID: "skills", Kind: Tree, Root: "/x"}})
+	if errors.As(err, &unusable) || err == nil || err.Error() != want {
+		t.Errorf("NewTarget() = %v, want %s", err, want)
+	}
+}

@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"runtime"
 
 	"gopkg.in/yaml.v3"
 
@@ -60,12 +61,29 @@ func Available(ns string) bool {
 	return err == nil && i.IsDir()
 }
 
+// relativeConfigHome reports whether os.UserConfigDir failed because
+// XDG_CONFIG_HOME (dir) is set and relative. On darwin, ios, windows and
+// plan9 os.UserConfigDir does not read XDG_CONFIG_HOME, so its error there
+// has another cause (for example an unset HOME).
+func relativeConfigHome(goos, dir string) bool {
+	switch goos {
+	case "darwin", "ios", "windows", "plan9":
+		return false
+	}
+	return dir != "" && !filepath.IsAbs(dir)
+}
+
 // Plan resolves compiled scope; nil skips rendering assets and launch settings.
 func Plan(m *manifest.Manifest, mode, ns string) ([]harness.Component, error) {
 	// Resolved bases: a symlinked HOME or XDG base is trusted, and the
 	// fragment names the real skill path. Below the base stays strict.
 	config, err := basedir.Config()
 	if err != nil {
+		// os.UserConfigDir rejects a relative XDG_CONFIG_HOME; refuse it
+		// like a relative XDG_STATE_HOME, not as an I/O failure.
+		if dir := os.Getenv("XDG_CONFIG_HOME"); relativeConfigHome(runtime.GOOS, dir) {
+			return nil, kytavilyerr.New("refusal.path-scope-conflict", fmt.Sprintf("path-scope conflict at %q: XDG_CONFIG_HOME must be absolute", dir))
+		}
 		return nil, err
 	}
 	data, err := basedir.Data()
