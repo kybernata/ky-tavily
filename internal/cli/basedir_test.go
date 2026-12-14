@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -381,6 +382,202 @@ func TestRetargetedBaseSymlinkRefuses(t *testing.T) {
 				expect(t, r, 1, "refusal.incompatible-harness-target")
 			}
 			sameSnapshot(t, before, snapshot(t, root))
+		})
+	}
+}
+
+// A base directory that is a symlink loop, or that sits below a directory
+// without search permission, is refused like a dangling base: exit 3 and the
+// path-scope code, never exit 4. The refusal names the loop or the directory
+// and the system error; for the loop, which stopped resolution, it also names
+// the variable to set. Doctor reports it as a failing
+// finding and still reports every target it can inspect; a broken state base
+// leaves no target to inspect, as an unusable install state root. Nothing is
+// written by any refusal. Bare install skips what it cannot detect and
+// refuses only a detected target.
+func TestUnreachableBaseDirectory(t *testing.T) {
+	for _, kind := range []string{"loop", "permission"} {
+		for _, c := range []struct {
+			name, variable string
+			unsetXDG       bool
+			refused        []string // named targets that are refused
+			bare           string   // bare install's line for the refused or skipped targets
+			bareExit       int
+		}{
+			{"home", "HOME", false, []string{"pi"}, "skipped pi — not detected", 0},
+			{"home-defaults", "HOME", true, []string{"ky", "ky@xy", "pi"}, "no harness detected on this host", 0},
+			{"config", "XDG_CONFIG_HOME", false, []string{"ky", "ky@xy"}, "skipped ky — not detected", 0},
+			{"data", "XDG_DATA_HOME", false, []string{"ky", "ky@xy"}, "refused ky — ", 1},
+			{"state", "XDG_STATE_HOME", false, []string{"ky", "ky@xy", "pi"}, "refused pi — ", 1},
+		} {
+			t.Run(kind+"-"+c.name, func(t *testing.T) {
+				if kind == "permission" && os.Geteuid() == 0 {
+					t.Skip("root ignores directory permissions")
+				}
+				root := t.TempDir()
+				// Both harnesses are detected where their bases are readable.
+				for _, dir := range []string{"config/ky", "home/.pi"} {
+					if err := os.MkdirAll(filepath.Join(root, dir), 0o755); err != nil {
+						t.Fatal(err)
+					}
+				}
+				at := filepath.Join(root, "bad")
+				base := at
+				var want string
+				snap := func() map[string]string { return snapshot(t, root) }
+				if kind == "loop" {
+					if err := os.Symlink(at, at); err != nil {
+						t.Fatal(err)
+					}
+					want = fmt.Sprintf("path-scope conflict at %q: symlink to %q is a loop (too many levels of symbolic links); %s could not be resolved through it: break the symlink loop, or set %s to a real path", at, at, c.variable, c.variable)
+				} else {
+					base = filepath.Join(at, "base")
+					if err := os.MkdirAll(base, 0o755); err != nil {
+						t.Fatal(err)
+					}
+					chmod := func(mode os.FileMode) {
+						if err := os.Chmod(at, mode); err != nil {
+							t.Fatal(err)
+						}
+					}
+					chmod(0o000)
+					t.Cleanup(func() { chmod(0o755) })
+					snap = func() map[string]string {
+						chmod(0o755)
+						defer chmod(0o000)
+						return snapshot(t, root)
+					}
+					// A plain directory is the culprit: only a symlink that
+					// stopped resolution gets the variable remedy.
+					want = fmt.Sprintf("path-scope conflict at %q: directory without search permission (permission denied); give the directory search permission", at)
+				}
+				env := []string{c.variable + "=" + base}
+				if c.unsetXDG {
+					env = append(env, "XDG_CONFIG_HOME=", "XDG_DATA_HOME=", "XDG_STATE_HOME=")
+				}
+				run := func(extra []string, args ...string) result {
+					return runBinary(t, binPath, root, append(append([]string{}, env...), extra...), args...)
+				}
+				before := snap()
+				for _, target := range c.refused {
+					for _, args := range [][]string{{"install", target}, {"install", target, "--force"}, {"uninstall", target}} {
+						expectRefusal(t, run, want, args...)
+					}
+				}
+				p, r := doctorJSONWith(t, run)
+				code := "refusal.path-scope-conflict"
+				if slices.Contains(c.refused, "pi") && slices.Contains(c.refused, "ky") {
+					// The install state root is below the broken base.
+					code = "validation.install-state-root-unusable"
+					if len(p.Targets) != 0 {
+						t.Fatalf("doctor inspected targets below an unusable state root: %+v", r)
+					}
+				} else {
+					for _, target := range []string{"ky", "pi"} {
+						state := "missing"
+						if slices.Contains(c.refused, target) {
+							state = "incompatible"
+						}
+						if p.target(target) != state {
+							t.Fatalf("doctor %s: want %s: %+v", target, state, r)
+						}
+					}
+				}
+				found := false
+				for _, f := range p.Findings {
+					found = found || (f.Code == code && strings.Contains(f.Message, want))
+				}
+				if r.exit != 1 || !found || !strings.Contains(r.stderr, `"code":"doctor.findings-present"`) {
+					t.Fatalf("doctor: want exit 1 and %s %q: %+v", code, want, r)
+				}
+				sameSnapshot(t, before, snap())
+				r = run(nil, "install")
+				expect(t, r, c.bareExit, c.bare)
+				if c.bareExit != 0 {
+					expect(t, r, c.bareExit, want)
+				}
+			})
+		}
+	}
+}
+
+// Any other system error on the way to a destination is an I/O failure, not
+// a refusal: a base whose name is too long still stops with exit 4.
+func TestBaseDirectoryOtherErrorIsInternal(t *testing.T) {
+	root := t.TempDir()
+	env := []string{"XDG_STATE_HOME=" + filepath.Join(root, strings.Repeat("x", 300))}
+	r := runBinary(t, binPath, root, env, "install", "pi", "--json")
+	expect(t, r, 4, `"code":"internal.command-failed"`)
+	expect(t, r, 4, "file name too long")
+}
+
+// A receipt directory without search permission, or a symlinked receipt or
+// pending record, is a failing doctor finding for that target, which doctor
+// reports incompatible beside the other targets (exit 1). Install and
+// uninstall of that target still refuse with exit 3, and nothing is written.
+func TestUnreadableReceiptIsDoctorFinding(t *testing.T) {
+	for _, c := range []struct{ name, file string }{
+		{"permission-fresh", ""},
+		{"permission-installed", ""},
+		{"symlinked-receipt", ".ky-tavily-manifest-stamp.json"},
+		{"symlinked-pending", "pending.json"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			if c.file == "" && os.Geteuid() == 0 {
+				t.Skip("root ignores directory permissions")
+			}
+			root := t.TempDir()
+			dir := filepath.Join(root, "state/ky-tavily/install/pi")
+			run := func(extra []string, args ...string) result { return runBinary(t, binPath, root, extra, args...) }
+			ky := "missing"
+			if c.name != "permission-fresh" {
+				expect(t, run(nil, "install", "ky"), 0, "installed")
+				expect(t, run(nil, "install", "pi"), 0, "installed")
+				ky = "current"
+			}
+			snap := func() map[string]string { return snapshot(t, root) }
+			var want string
+			if c.file == "" {
+				if err := os.MkdirAll(dir, 0o755); err != nil {
+					t.Fatal(err)
+				}
+				chmod := func(mode os.FileMode) {
+					if err := os.Chmod(dir, mode); err != nil {
+						t.Fatal(err)
+					}
+				}
+				chmod(0o000)
+				t.Cleanup(func() { chmod(0o755) })
+				snap = func() map[string]string {
+					chmod(0o755)
+					defer chmod(0o000)
+					return snapshot(t, root)
+				}
+				want = fmt.Sprintf("path-scope conflict at %q: directory without search permission (permission denied); give the directory search permission", dir)
+			} else {
+				at, target := filepath.Join(dir, c.file), filepath.Join(root, "elsewhere.json")
+				write(t, target, "{}")
+				if err := os.Remove(at); err != nil && !os.IsNotExist(err) {
+					t.Fatal(err)
+				}
+				if err := os.Symlink(target, at); err != nil {
+					t.Fatal(err)
+				}
+				want = fmt.Sprintf("path-scope conflict at %q: symlink to %q; %s", at, target, destinationRemedy)
+			}
+			before := snap()
+			expectRefusal(t, run, want, "install", "pi")
+			expectRefusal(t, run, want, "uninstall", "pi")
+			p, r := doctorJSONWith(t, run)
+			found := false
+			for _, f := range p.Findings {
+				found = found || (f.Code == "refusal.path-scope-conflict" && f.Message == want)
+			}
+			if r.exit != 1 || !found || p.target("pi") != "incompatible" || p.target("ky") != ky || !strings.Contains(r.stderr, `"code":"doctor.findings-present"`) {
+				t.Fatalf("doctor: want exit 1, pi incompatible, ky %s and %q: %+v", ky, want, r)
+			}
+			expect(t, run(nil, "doctor"), 1, "pi: incompatible at "+dir)
+			sameSnapshot(t, before, snap())
 		})
 	}
 }

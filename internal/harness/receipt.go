@@ -97,6 +97,24 @@ func (t *Target) Inspect() (Inspection, error) {
 	return result, nil
 }
 
+// RefusedInspection is doctor's view of a target that Inspect refused with a
+// path-scope conflict, for example a receipt directory without search
+// permission or a symlinked receipt or pending record: the refusal is the
+// target's failing finding and every component is incompatible, so doctor
+// still reports the other targets. ok is false for any other error, which
+// stays an I/O failure. Install and uninstall keep the refusal.
+func (t *Target) RefusedInspection(err error) (Inspection, bool) {
+	findings, ok := scopeFindings(err)
+	if !ok {
+		return Inspection{}, false
+	}
+	result := Inspection{State: Incompatible, Findings: findings}
+	for _, c := range t.Components {
+		result.Components = append(result.Components, ComponentState{c.ID, c.Root, Incompatible})
+	}
+	return result, true
+}
+
 func aggregate(a, b State) State {
 	for _, state := range []State{Incompatible, UnownedConflict, Modified, Stale} {
 		if a == state || b == state {
