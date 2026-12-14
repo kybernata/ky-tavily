@@ -109,7 +109,11 @@ func HarnessTargets(root *cobra.Command, build buildinfo.Info, mode string) ([]F
 			}
 			i, err := t.Inspect()
 			if err != nil {
-				return nil, nil, err
+				refused, ok := t.RefusedInspection(err)
+				if !ok {
+					return nil, nil, err
+				}
+				i = refused
 			}
 			targets = append(targets, TargetState{Harness: h.Name, Dir: t.Dir, State: i.State, Components: i.Components})
 			for _, f := range i.Findings {

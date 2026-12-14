@@ -242,12 +242,21 @@ func safePath(p string) error { return checkPath(p, false) }
 func safeDir(p string) error { return checkPath(p, true) }
 
 func checkPath(p string, dir bool) error {
+	// blocked is the ELOOP or EACCES met below current: the nearest
+	// ancestor that lstat can read is the symlink loop or the directory
+	// without search permission, and the refusal names it.
+	var blocked error
 	for current := p; ; current = filepath.Dir(current) {
 		info, err := os.Lstat(current)
 		// ENOTDIR means some ancestor is not a directory; keep walking so
 		// the ancestor check below names it.
-		if err != nil && !errors.Is(err, fs.ErrNotExist) && !errors.Is(err, syscall.ENOTDIR) {
+		if errors.Is(err, syscall.ELOOP) || errors.Is(err, syscall.EACCES) {
+			blocked = err
+		} else if err != nil && !errors.Is(err, fs.ErrNotExist) && !errors.Is(err, syscall.ENOTDIR) {
 			return err
+		}
+		if err == nil && blocked != nil {
+			return blockedError(current, info, blocked)
 		}
 		if err == nil && info.Mode()&os.ModeSymlink != 0 {
 			return symlinkError(current, current == p && !dir)
@@ -256,9 +265,24 @@ func checkPath(p string, dir bool) error {
 			return scopeError(current, "symlink or non-directory ancestor")
 		}
 		if filepath.Dir(current) == current {
+			if blocked != nil {
+				// No ancestor could be read (a relative path in a
+				// working directory without search permission): refuse,
+				// never pass unchecked.
+				return scopeError(current, "cannot be read ("+errnoText(blocked)+")")
+			}
 			return nil
 		}
 	}
+}
+
+// errnoText is err's system error alone, without the operation and path.
+func errnoText(err error) string {
+	var pe *fs.PathError
+	if errors.As(err, &pe) {
+		return pe.Err.Error()
+	}
+	return err.Error()
 }
 
 // symlinkError names the symlink, its target and the repair. A symlink at or
@@ -283,6 +307,36 @@ func symlinkError(p string, destination bool) error {
 		remedy = "symlinks below HOME and the XDG base directories are not followed: replace the symlink with a real directory"
 	}
 	return scopeError(p, fmt.Sprintf("symlink to %q; %s", target, remedy))
+}
+
+// blockedError refuses p, the nearest readable ancestor of a path that lstat
+// failed on with err (ELOOP or EACCES): a symlink loop, or a directory
+// without search permission. lstat does not follow p's child itself, so only
+// a symlink p can loop, and a directory p is the one without search
+// permission. Only for a symlink p does the message name a variable to set,
+// like symlinkError, when a base at or below p could not be resolved through
+// it: below a plain directory the base path is already real unless a symlink
+// hides behind it, so setting the variable does not help.
+func blockedError(p string, info fs.FileInfo, err error) error {
+	if info.Mode()&os.ModeSymlink == 0 {
+		return scopeError(p, "directory without search permission (permission denied); give the directory search permission")
+	}
+	target, rerr := os.Readlink(p)
+	if rerr != nil {
+		target = "unreadable: " + rerr.Error()
+	}
+	fact, fix := fmt.Sprintf("symlink to %q leads to a directory without search permission (permission denied)", target), "give that directory search permission"
+	if errors.Is(err, syscall.ELOOP) {
+		fact, fix = fmt.Sprintf("symlink to %q is a loop (too many levels of symbolic links)", target), "break the symlink loop"
+	}
+	switch vars := basedir.UnresolvedBelow(p); {
+	case len(vars) == 1:
+		fix = vars[0] + " could not be resolved through it: " + fix + ", or set " + vars[0] + " to a real path"
+	case len(vars) > 1:
+		names := strings.Join(vars, " and ")
+		fix = names + " could not be resolved through it: " + fix + ", or set " + names + " to real paths"
+	}
+	return scopeError(p, fact+"; "+fix)
 }
 
 func fileSum(p string) (string, error) {
