@@ -155,7 +155,7 @@ func componentSums(c Component, old map[string]string) (map[string]string, error
 				return nil
 			}
 			if err != nil {
-				return err
+				return listError(p, err)
 			}
 			if d.IsDir() {
 				return nil

@@ -90,16 +90,18 @@ type Target struct {
 
 // installStateRoot is below the resolved state base (basedir), so a
 // symlinked HOME or XDG_STATE_HOME is trusted and everything below stays
-// strict.
+// strict. A relative XDG_STATE_HOME is refused; the root is still returned,
+// for doctor to name the unusable root.
 func installStateRoot() (string, error) {
 	state, err := basedir.State()
 	if err != nil {
 		return "", err
 	}
+	root := filepath.Join(state, "ky-tavily", "install")
 	if !filepath.IsAbs(state) {
-		return "", scopeError(state, "XDG_STATE_HOME must be absolute")
+		return root, scopeError(state, "XDG_STATE_HOME must be absolute")
 	}
-	return filepath.Join(state, "ky-tavily", "install"), nil
+	return root, nil
 }
 
 // ReceiptEntry is one entry under the install state root; Dir is false for a
@@ -110,8 +112,8 @@ type ReceiptEntry struct {
 }
 
 // UnusableRootError reports an install state root that cannot be listed
-// safely: it, or an ancestor, is a symlink or not a directory. No receipt
-// below it can be inspected.
+// safely: it, or an ancestor, is a symlink or not a directory, it cannot be
+// read, or XDG_STATE_HOME is relative. No receipt below it can be inspected.
 type UnusableRootError struct {
 	Root string
 	Err  error
@@ -140,7 +142,7 @@ func unusableRoot(root string, err error) error {
 func ReceiptTargetNames() ([]ReceiptEntry, error) {
 	root, err := installStateRoot()
 	if err != nil {
-		return nil, err
+		return nil, unusableRoot(root, err)
 	}
 	if err := safeDir(root); err != nil {
 		return nil, unusableRoot(root, err)
@@ -150,7 +152,7 @@ func ReceiptTargetNames() ([]ReceiptEntry, error) {
 		return nil, nil
 	}
 	if err != nil {
-		return nil, unusableRoot(root, err)
+		return nil, unusableRoot(root, listError(root, err))
 	}
 	var names []ReceiptEntry
 	for _, e := range entries {
@@ -339,6 +341,20 @@ func blockedError(p string, info fs.FileInfo, err error) error {
 	return scopeError(p, fact+"; "+fix)
 }
 
+// listError is err from listing the directory p, which ky-tavily must read.
+// EACCES is a path-scope refusal: checkPath names an ancestor without search
+// permission (a parent at mode 0600 hides p), else p itself cannot be read
+// (mode 000 or 0300). Any other error is an I/O failure and passes through.
+func listError(p string, err error) error {
+	if !errors.Is(err, syscall.EACCES) {
+		return err
+	}
+	if cerr := safeDir(p); cerr != nil {
+		return cerr
+	}
+	return scopeError(p, "directory that cannot be read (permission denied); give the directory read and search permission")
+}
+
 func fileSum(p string) (string, error) {
 	if err := safePath(p); err != nil {
 		return "", err
@@ -477,7 +493,7 @@ func presentDestination(c Component) (string, error) {
 		}
 		entries, err := os.ReadDir(c.Root)
 		if err != nil {
-			return "", err
+			return "", listError(c.Root, err)
 		}
 		if len(entries) > 0 {
 			return c.Root, nil

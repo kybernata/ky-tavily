@@ -100,12 +100,26 @@ func HarnessTargets(root *cobra.Command, build buildinfo.Info, mode string) ([]F
 	for _, h := range hosts {
 		if h.Plan != nil {
 			components, err := h.Plan(&m)
-			if err != nil {
-				return nil, nil, err
+			var t *harness.Target
+			if err == nil {
+				t, err = harness.NewTarget(h.Name, components)
 			}
-			t, err := harness.NewTarget(h.Name, components)
 			if err != nil {
-				return nil, nil, err
+				// Any path-scope refusal while planning a target (Plan or
+				// NewTarget: for example a relative XDG_CONFIG_HOME, HOME or
+				// XDG_DATA_HOME, or a component that overlaps the private
+				// bookkeeping) is that target's failing finding. Without
+				// valid roots there is no target to inspect or report, so
+				// the message names the target, like "<target>/<component>:"
+				// in Inspect's findings.
+				refused, ok := (&harness.Target{Name: h.Name}).RefusedInspection(err)
+				if !ok {
+					return nil, nil, err
+				}
+				for _, f := range refused.Findings {
+					findings = append(findings, Finding{Code: f.Code, Message: h.Name + ": " + f.Message})
+				}
+				continue
 			}
 			i, err := t.Inspect()
 			if err != nil {

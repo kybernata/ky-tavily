@@ -581,3 +581,357 @@ func TestUnreadableReceiptIsDoctorFinding(t *testing.T) {
 		})
 	}
 }
+
+// A folder that ky-tavily must list but cannot read is refused, never exit 4:
+// a Ky skills tree root, the Pi skill folder, or a folder inside either tree,
+// at mode 000, 0300 or 0600. A folder at 000 or 0300 cannot be read, and the
+// refusal names it and tells you to give it read and search permission. A
+// folder at 0600 can be listed but not searched, and the refusal names it as
+// a directory without search permission. Install (also --force) and uninstall
+// refuse with exit 3; doctor reports the target incompatible with a failing
+// finding and still reports the other targets; bare install refuses that
+// target and installs the others. Nothing is written.
+func TestUnreadableTreeFolder(t *testing.T) {
+	if os.Geteuid() == 0 {
+		t.Skip("root ignores directory permissions")
+	}
+	trees := map[string]string{
+		"ky":    "data/ky-tavily/ky/skills",
+		"ky@xy": "data/ky-tavily/ky@xy/skills",
+		"pi":    "home/.pi/agent/skills/researching-with-tavily",
+	}
+	targets := []string{"ky", "ky@xy", "pi"}
+	for _, target := range targets {
+		for _, folder := range []string{"root", "inner"} {
+			for _, mode := range []os.FileMode{0o000, 0o300, 0o600} {
+				t.Run(fmt.Sprintf("%s-%s-%04o", target, folder, mode), func(t *testing.T) {
+					root := t.TempDir()
+					for _, dir := range []string{"config/ky", "config/xy", "home/.pi"} {
+						if err := os.MkdirAll(filepath.Join(root, dir), 0o755); err != nil {
+							t.Fatal(err)
+						}
+					}
+					write(t, filepath.Join(root, "config/ky-tavily/config.yaml"), "ky:\n  namespaces: [xy]\n")
+					run := func(extra []string, args ...string) result { return runBinary(t, binPath, root, extra, args...) }
+					expect(t, run(nil, "install"), 0, "installed "+target)
+					at := filepath.Join(root, trees[target])
+					if folder == "inner" {
+						// Ky's tree holds a folder of its own; Pi's holds only
+						// SKILL.md, so the folder is extra content.
+						if target == "pi" {
+							at = filepath.Join(at, "extra")
+							write(t, filepath.Join(at, "file"), "x")
+						} else {
+							at = filepath.Join(at, "researching-with-tavily")
+						}
+					}
+					chmod := func(m os.FileMode) {
+						if err := os.Chmod(at, m); err != nil {
+							t.Fatal(err)
+						}
+					}
+					chmod(mode)
+					t.Cleanup(func() { chmod(0o755) })
+					snap := func() map[string]string {
+						chmod(0o755)
+						defer chmod(mode)
+						return snapshot(t, root)
+					}
+					want := fmt.Sprintf("path-scope conflict at %q: directory that cannot be read (permission denied); give the directory read and search permission", at)
+					if mode == 0o600 {
+						want = fmt.Sprintf("path-scope conflict at %q: directory without search permission (permission denied); give the directory search permission", at)
+					}
+					before := snap()
+					for _, args := range [][]string{{"install", target}, {"install", target, "--force"}, {"uninstall", target}} {
+						expectRefusal(t, run, want, args...)
+					}
+					p, r := doctorJSONWith(t, run)
+					found := false
+					for _, f := range p.Findings {
+						found = found || (f.Code == "refusal.path-scope-conflict" && f.Message == want)
+					}
+					if r.exit != 1 || !found || !strings.Contains(r.stderr, `"code":"doctor.findings-present"`) {
+						t.Fatalf("doctor: want exit 1 and %q: %+v", want, r)
+					}
+					for _, other := range targets {
+						state := "current"
+						if other == target {
+							state = "incompatible"
+						}
+						if p.target(other) != state {
+							t.Fatalf("doctor %s: want %s: %+v", other, state, r)
+						}
+					}
+					sameSnapshot(t, before, snap())
+					r = run(nil, "install")
+					expect(t, r, 1, "refused "+target+" — "+want+"\n")
+					for _, other := range targets {
+						if other != target {
+							expect(t, r, 1, "current "+other+" skill")
+						}
+					}
+					sameSnapshot(t, before, snap())
+				})
+			}
+		}
+	}
+}
+
+// An install state root that doctor must list but cannot read (mode 000 or
+// 0300) is validation.install-state-root-unusable, never exit 4: doctor
+// inspects no target and still runs its other checks. Install and uninstall
+// need only search permission there: at 000 they refuse with exit 3, at 0300
+// they work. Doctor writes nothing.
+func TestUnreadableInstallStateRoot(t *testing.T) {
+	if os.Geteuid() == 0 {
+		t.Skip("root ignores directory permissions")
+	}
+	for _, mode := range []os.FileMode{0o000, 0o300} {
+		t.Run(fmt.Sprintf("%04o", mode), func(t *testing.T) {
+			root := t.TempDir()
+			expect(t, run(t, root, "install", "pi"), 0, "installed")
+			installRoot := filepath.Join(root, "state/ky-tavily/install")
+			chmod := func(m os.FileMode) {
+				if err := os.Chmod(installRoot, m); err != nil {
+					t.Fatal(err)
+				}
+			}
+			chmod(mode)
+			t.Cleanup(func() { chmod(0o755) })
+			snap := func() map[string]string {
+				chmod(0o755)
+				defer chmod(mode)
+				return snapshot(t, root)
+			}
+			// Other checks still run: a config problem and a discovery advisory.
+			write(t, filepath.Join(root, "config/ky-tavily/config.yaml"), "ky:\n  namespaces: [xy, BAD]\n")
+			write(t, filepath.Join(root, "runtime/ky/1.json"), `{"initial_state":{"application":"zz"}}`)
+			before := snap()
+			p, r := doctorJSON(t, root)
+			want := fmt.Sprintf("install state root %q cannot be read safely (path-scope conflict at %q: directory that cannot be read (permission denied); give the directory read and search permission); no ky, pi or ky@<namespace> target is inspected; inspect the path manually", installRoot, installRoot)
+			found := false
+			for _, f := range p.Findings {
+				found = found || (f.Code == "validation.install-state-root-unusable" && f.Message == want)
+			}
+			if r.exit != 1 || !found || len(p.Targets) != 0 || !p.hasCode("validation.config-ky-namespaces") || !p.hasCode("advisory.ky-namespace-discovered") {
+				t.Fatalf("doctor: want exit 1, no target and %q: %+v", want, r)
+			}
+			expect(t, run(t, root, "doctor"), 1, "validation.install-state-root-unusable: "+want+"\n")
+			sameSnapshot(t, before, snap())
+			if mode == 0o000 {
+				blocked := fmt.Sprintf("path-scope conflict at %q: directory without search permission (permission denied); give the directory search permission", installRoot)
+				run := func(extra []string, args ...string) result { return runBinary(t, binPath, root, extra, args...) }
+				expectRefusal(t, run, blocked, "install", "pi")
+				expectRefusal(t, run, blocked, "uninstall", "pi")
+				sameSnapshot(t, before, snap())
+			} else {
+				expect(t, run(t, root, "uninstall", "pi"), 0, "uninstalled")
+			}
+		})
+	}
+}
+
+// A relative XDG_CONFIG_HOME is refused like a relative XDG_STATE_HOME:
+// install (also --force) and uninstall of ky and ky@<namespace> exit 3 with
+// "XDG_CONFIG_HOME must be absolute", never exit 4. Pi does not use the config
+// base and still works. Bare install cannot detect Ky without the config base,
+// so it skips ky. A relative XDG_DATA_HOME or XDG_STATE_HOME keeps its
+// refusal in install, uninstall and bare install. Doctor never stops on one of
+// them: a relative XDG_CONFIG_HOME or XDG_DATA_HOME is one failing finding per
+// Ky target, which doctor does not report, and it still reports pi; a relative
+// XDG_STATE_HOME is validation.install-state-root-unusable and no target.
+// Nothing is written, also not below the working directory.
+func TestRelativeXDGBase(t *testing.T) {
+	rel := "ky-tavily-relative-xdg"
+	for _, c := range []struct {
+		variable string
+		want     func(target string) string
+		refused  []string
+	}{
+		{"XDG_CONFIG_HOME", func(string) string {
+			return fmt.Sprintf("path-scope conflict at %q: XDG_CONFIG_HOME must be absolute", rel)
+		}, []string{"ky", "ky@xy"}},
+		{"XDG_DATA_HOME", func(target string) string {
+			return fmt.Sprintf("path-scope conflict at %q: invalid component ID, kind or root", rel+"/ky-tavily/"+target+"/skills")
+		}, []string{"ky", "ky@xy"}},
+		{"XDG_STATE_HOME", func(string) string {
+			return fmt.Sprintf("path-scope conflict at %q: XDG_STATE_HOME must be absolute", rel)
+		}, []string{"ky", "ky@xy", "pi"}},
+	} {
+		t.Run(c.variable, func(t *testing.T) {
+			root := t.TempDir()
+			for _, dir := range []string{"config/ky", "config/xy", "home/.pi"} {
+				if err := os.MkdirAll(filepath.Join(root, dir), 0o755); err != nil {
+					t.Fatal(err)
+				}
+			}
+			write(t, filepath.Join(root, "config/ky-tavily/config.yaml"), "ky:\n  namespaces: [xy]\n")
+			expect(t, run(t, root, "install"), 0, "installed ky@xy")
+			// Discovery still reads the registry, and without a config base
+			// it has nothing to compare config_d with: no mismatch finding.
+			write(t, filepath.Join(root, "state/ky-applications/qq.json"), `{"schema":1,"application":"qq","config_d":"/elsewhere/qq/config.d","capabilities":["config.d","mcp.servers","skills.sources"]}`)
+			env := []string{c.variable + "=" + rel}
+			run := func(extra []string, args ...string) result {
+				return runBinary(t, binPath, root, append(append([]string{}, env...), extra...), args...)
+			}
+			before := snapshot(t, root)
+			for _, target := range c.refused {
+				for _, args := range [][]string{{"install", target}, {"install", target, "--force"}, {"uninstall", target}} {
+					expectRefusal(t, run, c.want(target), args...)
+				}
+			}
+			if !slices.Contains(c.refused, "pi") {
+				expect(t, run(nil, "install", "pi"), 0, "pi skill at "+root+"/state/ky-tavily/install/pi is already current")
+			}
+			p, r := doctorJSONWith(t, run)
+			text := run(nil, "doctor")
+			var msgs, lines []string
+			for _, f := range p.Findings {
+				if f.Code == "refusal.path-scope-conflict" || f.Code == "validation.install-state-root-unusable" {
+					msgs = append(msgs, f.Code+": "+f.Message)
+				}
+				lines = append(lines, f.Code+": "+f.Message)
+			}
+			// One finding each for ky and the receipted ky@xy; with a
+			// relative XDG_CONFIG_HOME the tool config that lists xy is not
+			// found, so the receipt alone makes ky@xy visible.
+			want := []string{"refusal.path-scope-conflict: ky: " + c.want("ky"), "refusal.path-scope-conflict: ky@xy: " + c.want("ky@xy")}
+			targets := []string{"pi"}
+			if c.variable == "XDG_STATE_HOME" {
+				stateRoot := rel + "/ky-tavily/install"
+				want = []string{fmt.Sprintf("validation.install-state-root-unusable: install state root %q cannot be read safely (%s); no ky, pi or ky@<namespace> target is inspected; inspect the path manually", stateRoot, c.want(""))}
+				targets = nil
+			}
+			if r.exit != 1 || strings.Join(msgs, "\n") != strings.Join(want, "\n") || len(p.Targets) != len(targets) || (targets != nil && p.target("pi") != "current") ||
+				!strings.Contains(r.stderr, `"code":"doctor.findings-present"`) {
+				t.Fatalf("doctor: want exit 1, targets %v and findings %q: %+v", targets, want, r)
+			}
+			if c.variable != "XDG_STATE_HOME" && !p.hasCode("advisory.ky-namespace-discovered") {
+				t.Fatalf("doctor skipped discovery: %+v", r)
+			}
+			if c.variable == "XDG_CONFIG_HOME" && p.hasCode("advisory.ky-namespace-config-dir-mismatch") {
+				t.Fatalf("doctor compared config_d with a relative config base: %+v", r)
+			}
+			if text.exit != 1 || !strings.HasSuffix(text.stdout, strings.Join(lines, "\n")+"\n") {
+				t.Fatalf("text and --json disagree: %+v\n%v", text, lines)
+			}
+			bare := run(nil, "install")
+			if c.variable == "XDG_CONFIG_HOME" {
+				expect(t, bare, 0, "skipped ky — not detected\n")
+				expect(t, bare, 0, "current pi skill")
+			} else {
+				for _, target := range c.refused {
+					expect(t, bare, 1, "refused "+target+" — "+c.want(target)+"\n")
+				}
+			}
+			sameSnapshot(t, before, snapshot(t, root))
+			if _, err := os.Lstat(rel); !os.IsNotExist(err) {
+				t.Fatalf("relative base created below the working directory: %v", err)
+			}
+		})
+	}
+}
+
+// Doctor turns any path-scope refusal while planning a target into that
+// target's failing finding, named with the target, and still reports the
+// other targets; install refuses the same target with exit 3 and the plain
+// message. A relative XDG_CONFIG_HOME that still reaches the tool config
+// gives one finding per Ky target, each with its own name. Other planning
+// refusals are covered too: a data base inside the install state root and a
+// relative HOME. An unset HOME with an unset XDG_CONFIG_HOME is not a
+// relative XDG_CONFIG_HOME and keeps the system error (exit 4).
+func TestDoctorPlanRefusalNamesTarget(t *testing.T) {
+	cwd, err := os.Getwd()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range []struct {
+		name    string
+		env     func(root string) []string
+		finding func(root string) []string // want, in doctor's order
+		install string                     // a target install refuses
+		other   string                     // a target doctor still reports
+	}{
+		{
+			"relative-config",
+			func(root string) []string {
+				rel, err := filepath.Rel(cwd, filepath.Join(root, "config"))
+				if err != nil {
+					t.Fatal(err)
+				}
+				return []string{"XDG_CONFIG_HOME=" + rel}
+			},
+			func(root string) []string {
+				rel, _ := filepath.Rel(cwd, filepath.Join(root, "config"))
+				msg := fmt.Sprintf("path-scope conflict at %q: XDG_CONFIG_HOME must be absolute", rel)
+				return []string{"ky: " + msg, "ky@abc: " + msg, "ky@xy: " + msg}
+			},
+			"ky@abc",
+			"pi",
+		},
+		{
+			"data-in-bookkeeping",
+			func(root string) []string {
+				return []string{"XDG_DATA_HOME=" + root + "/state/ky-tavily/install/ky@abc"}
+			},
+			func(root string) []string {
+				return []string{fmt.Sprintf("ky@abc: path-scope conflict at %q: component overlaps private bookkeeping", root+"/state/ky-tavily/install/ky@abc/ky-tavily/ky@abc/skills")}
+			},
+			"ky@abc",
+			"pi",
+		},
+		{
+			"relative-home",
+			func(string) []string { return []string{"HOME=relhome"} },
+			func(string) []string {
+				return []string{`pi: path-scope conflict at "relhome/.pi/agent/skills/researching-with-tavily": invalid component ID, kind or root`}
+			},
+			"pi",
+			"ky",
+		},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			root := t.TempDir()
+			for _, dir := range []string{"config/ky", "config/xy", "home/.pi"} {
+				if err := os.MkdirAll(filepath.Join(root, dir), 0o755); err != nil {
+					t.Fatal(err)
+				}
+			}
+			expect(t, run(t, root, "install", "ky@xy"), 0, "installed")
+			write(t, filepath.Join(root, "config/ky-tavily/config.yaml"), "ky:\n  namespaces: [abc]\n")
+			env := c.env(root)
+			run := func(extra []string, args ...string) result {
+				return runBinary(t, binPath, root, append(append([]string{}, env...), extra...), args...)
+			}
+			before := snapshot(t, root)
+			p, r := doctorJSONWith(t, run)
+			var got []string
+			for _, f := range p.Findings {
+				if f.Code == "refusal.path-scope-conflict" {
+					got = append(got, f.Message)
+				}
+			}
+			want := c.finding(root)
+			if r.exit != 1 || strings.Join(got, "\n") != strings.Join(want, "\n") || p.target(c.other) == "" {
+				t.Fatalf("doctor: want exit 1, %s reported and findings %q: %+v", c.other, want, r)
+			}
+			for _, f := range want {
+				if p.target(strings.SplitN(f, ": ", 2)[0]) != "" {
+					t.Fatalf("doctor reports a target it could not plan: %+v", r)
+				}
+			}
+			// Install keeps the plain refusal, without the target name.
+			expectRefusal(t, run, strings.SplitN(want[0], ": ", 2)[1], "install", c.install)
+			sameSnapshot(t, before, snapshot(t, root))
+		})
+	}
+
+	t.Run("unset-home-and-config", func(t *testing.T) {
+		root := t.TempDir()
+		env := []string{"HOME=", "XDG_CONFIG_HOME="}
+		for _, args := range [][]string{{"install", "ky"}, {"doctor"}} {
+			r := runBinary(t, binPath, root, env, args...)
+			expect(t, r, 4, "ky-tavily: "+args[0]+": neither $XDG_CONFIG_HOME nor $HOME are defined\n")
+		}
+	})
+}
