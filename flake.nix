@@ -2,20 +2,20 @@
   # Generated from contrib/binary-flake.nix.in on main by
   # contrib/promote-stable (stable, bin-vX.Y.Z; once per release) and
   # contrib/publish-unstable (unstable; once per build). Do not edit.
-  description = "ky-tavily unstable v0.0.1, prebuilt binaries";
+  description = "ky-tavily unstable v0.0.1-2-ge85e8e4, prebuilt binaries";
 
   inputs.nixpkgs.url = "github:NixOS/nixpkgs/b7c2ada94fe99c15b0dbcf4d11fd7850b957a436";
 
   outputs = { self, nixpkgs }:
     let
-      version = "0.0.1";
+      version = "0.0.1-2-ge85e8e4";
 
       # Each release publishes these binaries and no others, so other
       # systems get no package here. To build from source, use the flake
       # on main or at a release tag instead of this branch.
       assets = {
-        x86_64-linux = { name = "ky-tavily-linux-amd64"; hash = "sha256-soJy1dgyRK6cXYde2njjrfCMbHxL4/sDkRn7lTU08G0="; };
-        aarch64-darwin = { name = "ky-tavily-darwin-arm64"; hash = "sha256-/twGIgK+A8m7qx3UxoxwvueFFTmplHqqln922+nGXcg="; };
+        x86_64-linux = { name = "ky-tavily-linux-amd64"; hash = "sha256-opF0OK8EEgdOccVBGro5UDwji0wV5OgQwPxgQpvMTCU="; };
+        aarch64-darwin = { name = "ky-tavily-darwin-arm64"; hash = "sha256-6XJyZ8JNLAtw7PplMDIXOcLS9G8aHOXIN0CMXR7/26U="; };
       };
 
       forEachSystem = nixpkgs.lib.genAttrs (builtins.attrNames assets);
@@ -31,7 +31,7 @@
             pname = "ky-tavily";
             inherit version;
             src = pkgs.fetchurl {
-              url = "https://github.com/kybernata/ky-tavily/releases/download/unstable-202612150012-0f3d234/${asset.name}";
+              url = "https://github.com/kybernata/ky-tavily/releases/download/unstable-202612191045-e85e8e4/${asset.name}";
               inherit (asset) hash;
             };
             dontUnpack = true;
